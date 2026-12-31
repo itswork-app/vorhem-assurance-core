@@ -1,0 +1,26 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  oss-foundation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify public foundation files
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          required = ['README.md','LICENSE','ROADMAP.md','GOVERNANCE.md','CONTRIBUTING.md','SECURITY.md','CODE_OF_CONDUCT.md','AGENTS.md','docs/engineering/handoff.md','.github/CODEOWNERS','.github/PULL_REQUEST_TEMPLATE.md']
+          for name in required:
+              assert Path(name).is_file() and Path(name).stat().st_size > 0, name
+          assert 'Apache License' in Path('LICENSE').read_text(encoding='utf-8')
+          assert 'Version 2.0' in Path('LICENSE').read_text(encoding='utf-8')
+          assert 'not yet released' in Path('README.md').read_text(encoding='utf-8')
+          print('OSS foundation document checks PASS (no runtime claim)')
+          PY
