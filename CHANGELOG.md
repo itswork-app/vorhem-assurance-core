@@ -2,6 +2,11 @@
 
 This project follows Semantic Versioning for the package, with profile, rule pack and report schema versions tracked separately. Public release requires rights, compatibility and independent evidence review.
 
+## 0.1.0-alpha.26 — 2027-01-01 (unreleased candidate)
+
+- Accept the optional CTest >= 3.29 parallel level in bounded rule 006 declarations, preserve separate following switches, and reject invalid explicit counts. Zero and omitted levels are not execution evidence.
+- Rule 006 v0.1.3, rule pack 0.1.14, exact report schema 0.16.0 (rescan older reports). No dependency or profile change.
+
 ## 0.1.0-alpha.25 — 2027-01-01 (unreleased candidate)
 
 - Fix shared Dockerfile candidate selection for ordinary source names, preserving explicit candidates and excluded/case collisions (rules 011/015).

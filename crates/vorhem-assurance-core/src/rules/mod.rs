@@ -19,11 +19,11 @@ pub const RULE_VERSION: &str = "0.1.0";
 pub fn rule_version(rule_id: &str) -> &'static str {
     if rule_id == "VORHEM-REPO-004" {
         "0.1.5"
-    } else if rule_id == "VORHEM-REPO-015" {
+    } else if matches!(rule_id, "VORHEM-REPO-006" | "VORHEM-REPO-015") {
         "0.1.3"
     } else if matches!(
         rule_id,
-        "VORHEM-REPO-006" | "VORHEM-REPO-007" | "VORHEM-REPO-008" | "VORHEM-REPO-011"
+        "VORHEM-REPO-007" | "VORHEM-REPO-008" | "VORHEM-REPO-011"
     ) {
         "0.1.2"
     } else if matches!(

@@ -184,9 +184,9 @@ fn sample_report() -> AssuranceReport {
         let mut ev = report.evidence[1].clone();
         ev.evidence_id = evidence_id.clone();
         ev.rule_id = rule_id.clone();
-        ev.rule_version = if n == 15 {
+        ev.rule_version = if matches!(n, 6 | 15) {
             "0.1.3"
-        } else if matches!(n, 6 | 7 | 8 | 11) {
+        } else if matches!(n, 7 | 8 | 11) {
             "0.1.2"
         } else if matches!(n, 3 | 5 | 9 | 10 | 12 | 16) {
             "0.1.1"
@@ -219,9 +219,9 @@ fn sample_report() -> AssuranceReport {
         report.evidence.push(ev);
         report.rules.push(RuleResult {
             rule_id,
-            rule_version: if n == 15 {
+            rule_version: if matches!(n, 6 | 15) {
                 "0.1.3"
-            } else if matches!(n, 6 | 7 | 8 | 11) {
+            } else if matches!(n, 7 | 8 | 11) {
                 "0.1.2"
             } else if matches!(n, 3 | 5 | 9 | 10 | 12 | 16) {
                 "0.1.1"

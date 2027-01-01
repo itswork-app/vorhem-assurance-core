@@ -504,8 +504,6 @@ fn match_test_command(cmd: &str) -> Option<&'static str> {
                 "--label-regex",
                 "-LE",
                 "--label-exclude",
-                "-j",
-                "--parallel",
                 "--timeout",
             ],
             false,
@@ -568,7 +566,7 @@ fn bounded_test_args(
     positional: bool,
     ctest_parallel: bool,
 ) -> bool {
-    let mut args = args.iter().copied();
+    let mut args = args.iter().copied().peekable();
     while let Some(arg) = args.next() {
         if !arg.starts_with('-') {
             if !positional || arg.is_empty() {
@@ -579,16 +577,27 @@ fn bounded_test_args(
         if flags.contains(&arg) {
             continue;
         }
-        if ctest_parallel
-            && arg
-                .strip_prefix("-j")
-                .is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()))
-        {
-            continue;
-        }
         let (name, inline) = arg
             .split_once('=')
             .map_or((arg, None), |(n, v)| (n, Some(v)));
+        if ctest_parallel {
+            // CTest >= 3.29 allows an omitted or zero parallel level. Do
+            // not consume a following switch: it must be checked normally.
+            let valid_count = |n: &str| {
+                !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()) && n.parse::<u64>().is_ok()
+            };
+            if matches!(name, "-j" | "--parallel") {
+                let count = inline.or_else(|| args.next_if(|next| !next.starts_with('-')));
+                if count.is_some_and(|n| !valid_count(n)) {
+                    return false;
+                }
+                continue;
+            }
+            // The compact -jN spelling remains supported.
+            if arg.strip_prefix("-j").is_some_and(valid_count) {
+                continue;
+            }
+        }
         if !values.contains(&name) {
             return false;
         }

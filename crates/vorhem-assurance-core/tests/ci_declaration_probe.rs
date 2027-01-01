@@ -215,3 +215,45 @@ fn bounded_tool_execution_options_exclude_nonexecution_modes() {
         assert_eq!(outcome(&scan(&[(W, &w)]), CI), RuleOutcome::Pass, "{cmd}");
     }
 }
+
+#[test]
+fn ctest_parallel_optional_level_retains_nonexecution_denial() {
+    for cmd in [
+        "ctest -j",
+        "ctest --parallel",
+        "ctest -j --output-on-failure",
+        "ctest --parallel --output-on-failure",
+        "ctest --test-dir build -j",
+        "ctest -j -V",
+        "ctest -j 2",
+        "ctest -j2",
+        "ctest -j=2",
+        "ctest --parallel 2",
+        "ctest --parallel=2",
+        "ctest -j 0",
+        "ctest -j0",
+        "ctest --parallel=0",
+        "ctest --parallel 0",
+    ] {
+        let w = workflow(&format!("run: {cmd}"));
+        assert_eq!(outcome(&scan(&[(W, &w)]), CI), RuleOutcome::Pass, "{cmd}");
+    }
+    for cmd in [
+        "ctest -j abc",
+        "ctest --parallel abc",
+        "ctest -j=abc",
+        "ctest --parallel=",
+        "ctest -j -1",
+        "ctest -j18446744073709551616",
+        "ctest -j -N",
+        "ctest --parallel --show-only=json-v1",
+        "ctest -j2 -N",
+    ] {
+        let w = workflow(&format!("run: {cmd}"));
+        assert_eq!(
+            outcome(&scan(&[(W, &w)]), CI),
+            RuleOutcome::Partial,
+            "{cmd}"
+        );
+    }
+}
