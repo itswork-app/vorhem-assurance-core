@@ -4,9 +4,9 @@ use std::collections::BTreeMap;
 pub const SCANNER_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const PROFILE_ID: &str = "VORHEM-PROFILE-GITHUB-REPOSITORY-v0.1";
 pub const PROFILE_VERSION: &str = "0.1.0";
-pub const RULE_PACK_VERSION: &str = "0.1.14";
-pub const REPORT_SCHEMA_VERSION: &str = "0.16.0";
-pub const REPORT_SCHEMA_ID: &str = "urn:vorhem:assurance:schema:assurance-report:0.16";
+pub const RULE_PACK_VERSION: &str = "0.1.15";
+pub const REPORT_SCHEMA_VERSION: &str = "0.17.0";
+pub const REPORT_SCHEMA_ID: &str = "urn:vorhem:assurance:schema:assurance-report:0.17";
 pub const MANIFEST_DIGEST_ALGORITHM: &str = "sha-256+jcs-projection-v1";
 
 /// Default collection and parser resource budgets. See the repository report contract.

@@ -68,17 +68,17 @@ fn rehash_and_reject(mut value: Value) {
 #[test]
 fn registered_public_namespace_matches_generated_report_and_schema() {
     let (_fixture, report) = fixture();
-    assert_eq!(SCANNER_VERSION, "0.1.0-alpha.26");
-    assert_eq!(REPORT_SCHEMA_VERSION, "0.16.0");
+    assert_eq!(SCANNER_VERSION, "0.1.0-alpha.27");
+    assert_eq!(REPORT_SCHEMA_VERSION, "0.17.0");
     assert_eq!(PROFILE_VERSION, "0.1.0");
-    assert_eq!(RULE_PACK_VERSION, "0.1.14");
+    assert_eq!(RULE_PACK_VERSION, "0.1.15");
     assert_eq!(PROFILE_ID, "VORHEM-PROFILE-GITHUB-REPOSITORY-v0.1");
     assert_eq!(
         REPORT_SCHEMA_ID,
-        "urn:vorhem:assurance:schema:assurance-report:0.16"
+        "urn:vorhem:assurance:schema:assurance-report:0.17"
     );
     let schema: Value = serde_json::from_str(include_str!(
-        "../../../schemas/2020-12/assurance-report-0.16.schema.json"
+        "../../../schemas/2020-12/assurance-report-0.17.schema.json"
     ))
     .unwrap();
     assert_eq!(schema["$id"], REPORT_SCHEMA_ID);

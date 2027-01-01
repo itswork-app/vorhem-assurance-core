@@ -584,10 +584,21 @@ fn bounded_test_args(
             // CTest >= 3.29 allows an omitted or zero parallel level. Do
             // not consume a following switch: it must be checked normally.
             let valid_count = |n: &str| {
-                !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()) && n.parse::<u64>().is_ok()
+                // CTest 3.29's cmStrToULong permits a single leading plus.
+                // Match only the admitted literal digits and a bounded u64.
+                let digits = n.strip_prefix('+').unwrap_or(n);
+                !digits.is_empty()
+                    && digits.bytes().all(|c| c.is_ascii_digit())
+                    && digits.parse::<u64>().is_ok()
             };
             if matches!(name, "-j" | "--parallel") {
-                let count = inline.or_else(|| args.next_if(|next| !next.starts_with('-')));
+                // 3.29 parses separate levels and compact -jN, not equals
+                // forms. -j=N is invalid; --parallel=N may be ignored by
+                // CTest, which does not establish a supported declaration.
+                if inline.is_some() {
+                    return false;
+                }
+                let count = args.next_if(|next| !next.starts_with('-'));
                 if count.is_some_and(|n| !valid_count(n)) {
                     return false;
                 }
