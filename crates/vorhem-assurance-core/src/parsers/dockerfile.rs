@@ -1,5 +1,86 @@
 use std::collections::HashMap;
 
+/// Shared path classifier for both bounded Dockerfile rules. Explicit canonical
+/// names retain their scope; folded-only conventional source names are not aliases.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DockerfileCandidate {
+    Canonical,
+    CaseAlias,
+    Other,
+}
+
+pub(crate) fn classify_path(path: &str) -> DockerfileCandidate {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    if name == "Dockerfile" || name.starts_with("Dockerfile.") || name.ends_with(".Dockerfile") {
+        return DockerfileCandidate::Canonical;
+    }
+    let folded = name.to_ascii_lowercase();
+    if folded == "dockerfile" || folded.ends_with(".dockerfile") {
+        return DockerfileCandidate::CaseAlias;
+    }
+    if folded.starts_with("dockerfile.") {
+        let extension = folded.rsplit('.').next().unwrap_or("");
+        if matches!(
+            extension,
+            "rs" | "c"
+                | "h"
+                | "cc"
+                | "cpp"
+                | "cxx"
+                | "hpp"
+                | "go"
+                | "py"
+                | "js"
+                | "jsx"
+                | "ts"
+                | "tsx"
+                | "mjs"
+                | "cjs"
+                | "java"
+                | "kt"
+                | "kts"
+                | "cs"
+                | "rb"
+                | "php"
+                | "swift"
+                | "scala"
+                | "dart"
+                | "lua"
+                | "sh"
+                | "bash"
+                | "ps1"
+        ) {
+            return DockerfileCandidate::Other;
+        }
+        return DockerfileCandidate::CaseAlias;
+    }
+    DockerfileCandidate::Other
+}
+
+/// Excluded paths are absent from the collector's regular-path collision set.
+/// An excluded folded alias of an explicit canonical candidate remains ambiguous.
+pub(crate) fn inventory_ambiguous(inventory: &crate::collector::TreeInventory) -> bool {
+    let canonical: std::collections::HashSet<_> = inventory
+        .ordered_paths
+        .iter()
+        .filter(|p| classify_path(p) == DockerfileCandidate::Canonical)
+        .map(|p| p.to_ascii_lowercase())
+        .collect();
+    inventory.excluded_paths.iter().any(|entry| {
+        entry.split_once(':').is_some_and(|(_, path)| {
+            classify_path(path) != DockerfileCandidate::Other
+                || canonical.contains(&path.to_ascii_lowercase())
+        })
+    }) || inventory
+        .case_collisions
+        .iter()
+        .any(|p| classify_path(p) != DockerfileCandidate::Other)
+        || inventory
+            .ordered_paths
+            .iter()
+            .any(|p| classify_path(p) == DockerfileCandidate::CaseAlias)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EffectiveUserClass {
     NonRoot,

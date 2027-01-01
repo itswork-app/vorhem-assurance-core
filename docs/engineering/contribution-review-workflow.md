@@ -8,7 +8,7 @@ The CNCF [DCO-2 GitHub App](https://github.com/apps/dco-2) is installed for this
 
 AI-assisted contributions require human review, rights verification and disclosure of material AI assistance. No private source, secrets, customer data, proprietary standards text or unauthorized third-party material may be published. Existing foundation commits predate the sign-off requirement; do not rewrite main.
 
-PR #2 demonstrated that an unsigned commit is flagged by DCO-2. A new signed-off PR must independently pass the DCO check before the check is made mandatory. This file is documentation, not implementation or release authorization.
+PR #2 demonstrated that an unsigned commit is flagged by DCO-2. DCO-2 is now required under the protected-main workflow; a new commit must pass DCO on its exact PR head. This file is documentation, not implementation or release authorization.
 
 ## Devin Review
 

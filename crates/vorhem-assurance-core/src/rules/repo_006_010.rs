@@ -426,21 +426,6 @@ fn match_test_command(cmd: &str) -> Option<&'static str> {
         return None;
     }
     let words: Vec<_> = command.split_ascii_whitespace().collect();
-    if words.iter().any(|w| {
-        matches!(
-            *w,
-            "--help"
-                | "--version"
-                | "--no-run"
-                | "--list"
-                | "--dry-run"
-                | "--collect-only"
-                | "-h"
-                | "-V"
-        )
-    }) {
-        return None;
-    }
     let patterns: &[(&[&str], &str)] = &[
         (&["cargo", "test"], "cargo_test"),
         (&["cargo", "nextest", "run"], "cargo_nextest"),
@@ -463,9 +448,162 @@ fn match_test_command(cmd: &str) -> Option<&'static str> {
         (&["phpunit"], "phpunit"),
         (&["ctest"], "ctest"),
     ];
-    patterns
+    let (prefix, id) = patterns
         .iter()
-        .find_map(|(prefix, id)| words.starts_with(prefix).then_some(*id))
+        .find(|(prefix, _)| words.starts_with(prefix))?;
+    let args = &words[prefix.len()..];
+    if args.len() > 128 {
+        return None;
+    }
+    let supported = match *id {
+        "go_test" => bounded_test_args(
+            args,
+            &[
+                "-v",
+                "-race",
+                "-cover",
+                "-short",
+                "-failfast",
+                "-json",
+                "-fullpath",
+            ],
+            &[
+                "-count",
+                "-timeout",
+                "-run",
+                "-skip",
+                "-parallel",
+                "-coverprofile",
+                "-covermode",
+                "-cpu",
+            ],
+            true,
+            false,
+        ),
+        "ctest" => bounded_test_args(
+            args,
+            &[
+                "--output-on-failure",
+                "-V",
+                "--verbose",
+                "-VV",
+                "--extra-verbose",
+                "-Q",
+                "--quiet",
+                "--stop-on-failure",
+            ],
+            &[
+                "--test-dir",
+                "-C",
+                "--build-config",
+                "-R",
+                "--tests-regex",
+                "-E",
+                "--exclude-regex",
+                "-L",
+                "--label-regex",
+                "-LE",
+                "--label-exclude",
+                "-j",
+                "--parallel",
+                "--timeout",
+            ],
+            false,
+            true,
+        ),
+        "pytest" | "python_pytest" => bounded_test_args(
+            args,
+            &[
+                "-q",
+                "-qq",
+                "-v",
+                "-vv",
+                "-vvv",
+                "-x",
+                "-s",
+                "--disable-warnings",
+                "--strict-markers",
+                "--strict-config",
+                "--no-header",
+                "--no-summary",
+            ],
+            &[
+                "--maxfail",
+                "--tb",
+                "--capture",
+                "-k",
+                "-m",
+                "--junitxml",
+                "--junit-xml",
+            ],
+            true,
+            false,
+        ),
+        // Other tool profiles keep their previous declaration-only recognition.
+        _ => !args.iter().any(|w| {
+            let option = w.split_once('=').map_or(*w, |(name, _)| name);
+            matches!(
+                option,
+                "--help"
+                    | "--version"
+                    | "--no-run"
+                    | "--list"
+                    | "--dry-run"
+                    | "--collect-only"
+                    | "-h"
+                    | "-V"
+            )
+        }),
+    };
+    supported.then_some(*id)
+}
+
+// Explicit limited option subsets; unrecognized switches or pass-through
+// delimiters are not affirmative evidence. This is not full CLI validation,
+// configuration resolution, proof of selected tests, or execution evidence.
+fn bounded_test_args(
+    args: &[&str],
+    flags: &[&str],
+    values: &[&str],
+    positional: bool,
+    ctest_parallel: bool,
+) -> bool {
+    let mut args = args.iter().copied();
+    while let Some(arg) = args.next() {
+        if !arg.starts_with('-') {
+            if !positional || arg.is_empty() {
+                return false;
+            }
+            continue;
+        }
+        if flags.contains(&arg) {
+            continue;
+        }
+        if ctest_parallel
+            && arg
+                .strip_prefix("-j")
+                .is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()))
+        {
+            continue;
+        }
+        let (name, inline) = arg
+            .split_once('=')
+            .map_or((arg, None), |(n, v)| (n, Some(v)));
+        if !values.contains(&name) {
+            return false;
+        }
+        let Some(value) = inline.or_else(|| args.next()) else {
+            return false;
+        };
+        if value.is_empty() || value.starts_with('-') {
+            return false;
+        }
+        // Go's explicit zero repeat count declares no test execution.
+        if name == "-count" && !value.parse::<u64>().is_ok_and(|n| n > 0) {
+            return false;
+        }
+    }
+    true
 }
 
 fn workflow_selection_ambiguous(ctx: &EvalContext<'_>) -> bool {

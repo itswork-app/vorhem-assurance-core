@@ -4,13 +4,10 @@ use crate::model::{
     EvidenceDisposition, FactValue, ParserStatus, RuleOutcome, RuleResult, Severity, SourceLocator,
     StageId, ToolIdentity, SCANNER_VERSION,
 };
-use crate::parsers::dockerfile::{parse_dockerfile, EffectiveUserClass};
+use crate::parsers::dockerfile::{
+    classify_path, inventory_ambiguous, parse_dockerfile, DockerfileCandidate, EffectiveUserClass,
+};
 use std::collections::BTreeMap;
-
-fn is_dockerfile_path(path: &str) -> bool {
-    let fname = path.rsplit_once('/').map(|(_, f)| f).unwrap_or(path);
-    fname == "Dockerfile" || fname.starts_with("Dockerfile.") || fname.ends_with(".Dockerfile")
-}
 
 /// VORHEM-REPO-011: Container non-root declaration.
 pub fn eval_repo_011(ctx: &mut EvalContext<'_>) -> RuleResult {
@@ -35,27 +32,7 @@ pub fn eval_repo_011(ctx: &mut EvalContext<'_>) -> RuleResult {
         );
     }
 
-    let folded_dockerfile = |path: &str| {
-        let fname = path
-            .rsplit_once('/')
-            .map(|(_, f)| f)
-            .unwrap_or(path)
-            .to_ascii_lowercase();
-        fname == "dockerfile" || fname.starts_with("dockerfile.") || fname.ends_with(".dockerfile")
-    };
-    let ambiguous = ctx.inventory.excluded_paths.iter().any(|e| {
-        e.split_once(':')
-            .is_some_and(|(_, path)| folded_dockerfile(path))
-    }) || ctx
-        .inventory
-        .case_collisions
-        .iter()
-        .any(|p| folded_dockerfile(p))
-        || ctx
-            .inventory
-            .ordered_paths
-            .iter()
-            .any(|p| folded_dockerfile(p) && !is_dockerfile_path(p));
+    let ambiguous = inventory_ambiguous(ctx.inventory);
     if ambiguous {
         let ev = ctx.record_inventory_evidence(
             rule_id,
@@ -81,7 +58,7 @@ pub fn eval_repo_011(ctx: &mut EvalContext<'_>) -> RuleResult {
         .inventory
         .ordered_paths
         .iter()
-        .filter(|p| is_dockerfile_path(p))
+        .filter(|p| classify_path(p) == DockerfileCandidate::Canonical)
         .filter_map(|p| ctx.inventory.entries_by_path.get(p).cloned())
         .collect();
 

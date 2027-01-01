@@ -164,3 +164,54 @@ fn ci_explicit_tags_not_proven() {
     let w = workflow("run: !custom cargo test");
     assert_eq!(outcome(&scan(&[(W, &w)]), CI), RuleOutcome::Unverified);
 }
+
+#[test]
+fn bounded_tool_execution_options_exclude_nonexecution_modes() {
+    for cmd in [
+        "go test -c",
+        "go test -c=true",
+        "go test -count=0",
+        "go test -count 0",
+        "go test -list Foo",
+        "go test -test.list=Foo",
+        "go test -args -c",
+        "go test -run",
+        "ctest -N",
+        "ctest -NV",
+        "ctest --show-only=json-v1",
+        "ctest --show-only",
+        "ctest --test-dir",
+        "pytest --co",
+        "python -m pytest --collect-only",
+        "pytest --collectonly",
+        "pytest --setup-only",
+        "pytest --setup-plan",
+        "pytest --fixtures",
+        "pytest --fixtures-per-test",
+        "pytest --unknown-mode",
+        "pytest --maxfail",
+    ] {
+        let w = workflow(&format!("run: {cmd}"));
+        assert_eq!(
+            outcome(&scan(&[(W, &w)]), CI),
+            RuleOutcome::Partial,
+            "{cmd}"
+        );
+    }
+    for cmd in [
+        "go test",
+        "go test -v -race -count=1 ./...",
+        "go test ./... -run TestFixture",
+        "ctest",
+        "ctest --test-dir build --output-on-failure -j2",
+        "ctest -V -C Release",
+        "pytest",
+        "pytest -q tests/test_fixture.py",
+        "python -m pytest -vv --maxfail=1 tests",
+        "cargo test --workspace",
+        "cargo nextest run",
+    ] {
+        let w = workflow(&format!("run: {cmd}"));
+        assert_eq!(outcome(&scan(&[(W, &w)]), CI), RuleOutcome::Pass, "{cmd}");
+    }
+}

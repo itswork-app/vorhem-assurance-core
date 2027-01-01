@@ -95,6 +95,7 @@ enum Token {
     Word(String),
     Pipe,
     Boundary,
+    Newline,
 }
 
 // No shell execution, expansion, or command substitutions. Lex simple
@@ -118,7 +119,13 @@ fn lex_shell(s: &str) -> Option<Vec<Token>> {
             } else if q == '"' && (c == '`' || c == '$') {
                 return None;
             } else if q == '"' && c == '\\' {
-                word.push(chars.next()?);
+                let escaped = chars.next()?;
+                if escaped != '\n' {
+                    if !matches!(escaped, '"' | '\\' | '$' | '`') {
+                        word.push('\\');
+                    }
+                    word.push(escaped);
+                }
             } else {
                 word.push(c);
             }
@@ -130,11 +137,26 @@ fn lex_shell(s: &str) -> Option<Vec<Token>> {
                 started = true;
             }
             '\\' => {
-                word.push(chars.next()?);
-                started = true;
+                let escaped = chars.next()?;
+                // Shell backslash-newline is removed, including mid-word.
+                if escaped != '\n' {
+                    word.push(escaped);
+                    started = true;
+                }
             }
-            '#' if !started => break,
-            ' ' | '\t' | '\r' | '\n' => flush(&mut out, &mut word, &mut started),
+            '#' if !started => {
+                // A comment consumes only its physical line.
+                while chars.peek().is_some_and(|c| *c != '\n') {
+                    chars.next();
+                }
+            }
+            ' ' | '\t' => flush(&mut out, &mut word, &mut started),
+            '\n' => {
+                flush(&mut out, &mut word, &mut started);
+                if matches!(out.last(), Some(Token::Word(_))) {
+                    out.push(Token::Newline);
+                }
+            }
             '|' | '&' | ';' => {
                 flush(&mut out, &mut word, &mut started);
                 if c == '|' && chars.peek() != Some(&'|') {
@@ -149,6 +171,7 @@ fn lex_shell(s: &str) -> Option<Vec<Token>> {
                 }
             }
             '`' | '$' | '(' | ')' | '<' | '>' | '{' | '}' => return None,
+            c if c.is_control() => return None,
             _ => {
                 word.push(c);
                 started = true;
@@ -159,6 +182,9 @@ fn lex_shell(s: &str) -> Option<Vec<Token>> {
         return None;
     }
     flush(&mut out, &mut word, &mut started);
+    if matches!(out.last(), Some(Token::Newline)) {
+        out.pop();
+    }
     Some(out)
 }
 
@@ -194,7 +220,8 @@ fn pipe_signal(s: &str) -> Option<bool> {
             }
             if matches!(
                 name,
-                "if" | "then"
+                "!" | "if"
+                    | "then"
                     | "else"
                     | "fi"
                     | "case"
@@ -232,7 +259,7 @@ fn pipe_signal(s: &str) -> Option<bool> {
                 }
                 commands.push(std::mem::take(&mut cmd));
             }
-            Token::Boundary => {
+            Token::Boundary | Token::Newline => {
                 if cmd.is_empty() {
                     return None;
                 }

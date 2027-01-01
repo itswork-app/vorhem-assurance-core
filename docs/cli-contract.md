@@ -1,6 +1,6 @@
 # Offline CLI contract
 
-Status: unreleased candidate 0.1.0-alpha.24. The executable is `vorhem-assurance`. The CLI depends on the version-matched core and its embedded report schema, not any hosted API.
+Status: unreleased candidate 0.1.0-alpha.25. The executable is `vorhem-assurance`. The CLI depends on the version-matched core and its embedded report schema, not any hosted API.
 
 ## Build and use
 
@@ -26,7 +26,7 @@ Default output is JSON; `--format markdown` renders the same validated report as
 | 1 | COMPLETED with adverse rule result | Not used |
 | 2 | Bad arguments, unsupported platform, local path or I/O failure | Bad arguments, file/input or I/O failure |
 | 3 | Incomplete, failed, cancelled, or completed with limitations; read the report | Not used |
-| 4 | Generated report invalid or beyond output budget | Invalid JSON/schema/semantic/digest report (including previous schemas 0.1.0 through 0.5.0) |
+| 4 | Generated report invalid or beyond output budget | Invalid JSON/schema/semantic/digest report (including previous candidate schemas 0.1.0 through 0.14.0) |
 
 Exit 0 in scan does not certify the repository or establish operational security. NOT_APPLICABLE static rules do not count as adverse. A valid incomplete report can be verified successfully; it remains incomplete. A missing syntactically valid commit returns a validated incomplete report (3) if the report can be generated. No silent provider fallback is implemented.
 

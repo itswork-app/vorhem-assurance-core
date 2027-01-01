@@ -2,6 +2,13 @@
 
 This project follows Semantic Versioning for the package, with profile, rule pack and report schema versions tracked separately. Public release requires rights, compatibility and independent evidence review.
 
+## 0.1.0-alpha.25 — 2027-01-01 (unreleased candidate)
+
+- Fix shared Dockerfile candidate selection for ordinary source names, preserving explicit candidates and excluded/case collisions (rules 011/015).
+- Bound affirmative Go test, CTest and pytest option profiles; compile/list/collection-only and unresolved options no longer establish test declaration (006).
+- Preserve unquoted shell newline boundaries, comments and escaped newline continuation in direct JSON RUN shell scripts; unsupported forms remain unresolved (015).
+- Rule pack 0.1.13 and report schema 0.15.0 require rescanning earlier candidate reports. No dependency or profile change. Align DCO documentation with required contributor sign-off.
+
 ## 0.1.0-alpha.24 — 2027-01-01 (unreleased candidate)
 
 - Bound strict JSON input bytes and count structural items before each value/key deserialization, rejecting dense invalid report input before a full value tree is constructed. No schema/rule-pack change; this is the final P0.3 resource admission slice, not hard process RSS or preemption.

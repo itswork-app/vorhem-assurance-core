@@ -4,13 +4,12 @@ use crate::model::{
     EvidenceDisposition, FactValue, ParserStatus, RuleOutcome, RuleResult, Severity, SourceLocator,
     ToolIdentity, SCANNER_VERSION,
 };
-use crate::parsers::{docker_hygiene, iac};
+use crate::parsers::{
+    docker_hygiene,
+    dockerfile::{classify_path, inventory_ambiguous, DockerfileCandidate},
+    iac,
+};
 use std::collections::{BTreeMap, HashSet};
-
-fn is_dockerfile_path(path: &str) -> bool {
-    let fname = path.rsplit('/').next().unwrap_or(path);
-    fname == "Dockerfile" || fname.starts_with("Dockerfile.") || fname.ends_with(".Dockerfile")
-}
 
 #[derive(Clone, Copy)]
 enum Profile {
@@ -21,19 +20,14 @@ enum Profile {
 impl Profile {
     fn candidate(self, path: &str) -> bool {
         match self {
-            Self::Docker => is_dockerfile_path(path),
+            Self::Docker => classify_path(path) == DockerfileCandidate::Canonical,
             Self::Iac => iac::manifest_format(path).is_some(),
         }
     }
     fn folded_candidate(self, path: &str) -> bool {
         let lower = path.to_ascii_lowercase();
         match self {
-            Self::Docker => {
-                let fname = lower.rsplit('/').next().unwrap_or(&lower);
-                fname == "dockerfile"
-                    || fname.starts_with("dockerfile.")
-                    || fname.ends_with(".dockerfile")
-            }
+            Self::Docker => classify_path(path) != DockerfileCandidate::Other,
             Self::Iac => iac::manifest_format(&lower).is_some(),
         }
     }
@@ -126,19 +120,24 @@ impl Profile {
 fn evaluate(ctx: &mut EvalContext<'_>, profile: Profile) -> RuleResult {
     let rule_id = profile.rule();
     let mut limitations = profile.limitations();
-    let ambiguous = ctx.inventory.excluded_paths.iter().any(|x| {
-        x.split_once(':')
-            .is_some_and(|(_, p)| profile.folded_candidate(p))
-    }) || ctx
-        .inventory
-        .case_collisions
-        .iter()
-        .any(|p| profile.folded_candidate(p))
-        || ctx
-            .inventory
-            .ordered_paths
-            .iter()
-            .any(|p| profile.folded_candidate(p) && !profile.candidate(p));
+    let ambiguous = match profile {
+        Profile::Docker => inventory_ambiguous(ctx.inventory),
+        Profile::Iac => {
+            ctx.inventory.excluded_paths.iter().any(|x| {
+                x.split_once(':')
+                    .is_some_and(|(_, p)| profile.folded_candidate(p))
+            }) || ctx
+                .inventory
+                .case_collisions
+                .iter()
+                .any(|p| profile.folded_candidate(p))
+                || ctx
+                    .inventory
+                    .ordered_paths
+                    .iter()
+                    .any(|p| profile.folded_candidate(p) && !profile.candidate(p))
+        }
+    };
     if !ctx.inventory.discovery_complete || ambiguous {
         let ev = ctx.record_inventory_evidence(
             rule_id,

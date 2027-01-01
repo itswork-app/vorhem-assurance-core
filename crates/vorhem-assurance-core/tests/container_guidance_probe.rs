@@ -594,3 +594,78 @@ fn bounded_container_and_iac_declarations_do_not_pass_when_over_limits() {
     let r=scan_with_limits(&[("infra/main.tf","resource \"aws_security_group\" \"g\" {\n  ingress { cidr_blocks = [\"10.0.0.0/8\"] }\n}\n")],depth_limit);
     assert_eq!(outcome(&r, I), RuleOutcome::Unverified);
 }
+
+#[test]
+fn source_names_do_not_block_container_inventory() {
+    let good = "FROM alpine:3\nUSER app\n";
+    for path in [
+        "crates/core/src/parsers/dockerfile.rs",
+        "src/dockerfile.py",
+        "src/dockerfile.ts",
+    ] {
+        let r = scan(&[(path, "source code")]);
+        for id in [U, H] {
+            assert_eq!(outcome(&r, id), RuleOutcome::NotApplicable, "{path}");
+        }
+        let r = scan(&[(D, good), (path, "source code")]);
+        for id in [U, H] {
+            assert_eq!(outcome(&r, id), RuleOutcome::Pass, "{path}");
+        }
+    }
+    for path in ["Dockerfile.dev", "build.Dockerfile", "Dockerfile.rs"] {
+        let r = scan(&[(path, good)]);
+        for id in [U, H] {
+            assert_eq!(outcome(&r, id), RuleOutcome::Pass, "{path}");
+        }
+    }
+    for path in ["dockerfile.dev", "build.dockerfile", "DOCKERFILE"] {
+        let r = scan(&[(path, good)]);
+        for id in [U, H] {
+            assert_eq!(outcome(&r, id), RuleOutcome::Unverified, "{path}");
+        }
+    }
+    // True regular collision, even if the lowercase path looks like source.
+    #[cfg(target_os = "linux")]
+    {
+        let r = scan(&[("Dockerfile.rs", good), ("dockerfile.rs", "source")]);
+        for id in [U, H] {
+            assert_eq!(outcome(&r, id), RuleOutcome::Unverified);
+        }
+        let r = scan(&[
+            ("Dockerfile.rs", good),
+            ("dockerfile.rs", "@symlink:Dockerfile.rs"),
+        ]);
+        for id in [U, H] {
+            assert_eq!(outcome(&r, id), RuleOutcome::Unverified);
+        }
+        let r = scan(&[("Dockerfile.dev", "@symlink:README.fixture")]);
+        for id in [U, H] {
+            assert_eq!(outcome(&r, id), RuleOutcome::Unverified);
+        }
+    }
+}
+
+#[test]
+fn json_shell_preserves_command_boundary_and_continuation() {
+    for (script, expected) in [
+        ("echo preparing\ncurl x | sh", RuleOutcome::Fail),
+        ("echo preparing # comment\ncurl x | sh", RuleOutcome::Fail),
+        ("# setup\ncurl x | sh", RuleOutcome::Fail),
+        ("curl x |\n sh", RuleOutcome::Fail),
+        ("curl x | # continue\n sh", RuleOutcome::Fail),
+        ("cur\\\nl x | sh", RuleOutcome::Fail),
+        ("echo ok &&\ncurl x | sh", RuleOutcome::Fail),
+        ("echo \"preparing\ncurl x | sh\"", RuleOutcome::Pass),
+        ("echo val#tag\necho done", RuleOutcome::Pass),
+        ("echo preparing # curl x | sh\necho done", RuleOutcome::Pass),
+        ("echo preparing\n", RuleOutcome::Pass),
+        ("curl x\nsh script.sh", RuleOutcome::Pass),
+        ("echo preparing\n| sh", RuleOutcome::Unverified),
+        ("echo $(curl x)\necho safe", RuleOutcome::Unverified),
+        ("! curl x | sh", RuleOutcome::Unverified),
+    ] {
+        let run = serde_json::to_string(&["sh", "-c", script]).unwrap();
+        let docker = format!("FROM alpine:3\nRUN {run}\nUSER app\n");
+        assert_eq!(outcome(&scan(&[(D, &docker)]), H), expected, "{script:?}");
+    }
+}
