@@ -2,7 +2,7 @@
 
 ## Current checkpoint: P0 OSS foundation
 
-Status: proposed foundation; no verifier source imported or runtime released. Establish project conventions and enforce live main protection before accepting implementation work. License is Apache-2.0. Public source import requires a separate documented review of rights, dependencies, secrets/history, and exact approved paths.
+Status: initial verifier source candidate; no runtime release. Maintain protected main, contributor DCO and independent review. License is Apache-2.0. Changes require review of exact source scope, rights, dependencies and secrets.
 
 ### Task template
 
