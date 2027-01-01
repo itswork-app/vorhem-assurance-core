@@ -24,3 +24,20 @@ jobs:
           assert 'not yet released' in Path('README.md').read_text(encoding='utf-8')
           print('OSS foundation document checks PASS (no runtime claim)')
           PY
+  core-candidate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust components
+        run: rustup toolchain install 1.101.0 --profile minimal --component rustfmt --component clippy
+      - name: Verify pinned toolchain and locked workspace
+        run: |
+          rustc --version
+          cargo --version
+          cargo fetch --locked
+          cargo fmt --all -- --check
+          cargo test --workspace --locked --offline
+          cargo build --workspace --locked --offline
+          cargo clippy --workspace --all-targets --locked --offline -- -D warnings

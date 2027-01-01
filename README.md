@@ -6,7 +6,7 @@ VORHEM Assurance Core is an early-stage open-source project exploring determinis
 
 ## Project status
 
-This repository is a documentation and governance bootstrap. The verifier, CLI, public schemas, SDKs and benchmark harness are not yet released. No production readiness, correctness, independent certification or ISO conformity is claimed. Do not use unreleased interfaces as a security boundary.
+This repository contains an unreleased Rust core, offline CLI and report schema candidate (0.1.0-alpha.24). SDKs and a benchmark harness are not included. The verifier, CLI and schema are not yet released. No production readiness, correctness, independent certification or ISO conformity is claimed. Do not use unreleased interfaces as a security boundary.
 
 ## Design principles
 
@@ -19,8 +19,25 @@ This repository is a documentation and governance bootstrap. The verifier, CLI, 
 
 ## Roadmap
 
-Read [the roadmap](ROADMAP.md), [governance](GOVERNANCE.md), [contributing](CONTRIBUTING.md), and [security policy](SECURITY.md). Start with an issue before substantive changes. The initial public core will be separately reviewed for source rights, dependencies and secrets before import. No private product source or customer data belongs here.
+Read [the roadmap](ROADMAP.md), [governance](GOVERNANCE.md), [contributing](CONTRIBUTING.md), and [security policy](SECURITY.md). Start with an issue before substantive changes. The initial core is reviewed separately for source rights, dependencies and secrets before distribution. No private product source or customer data belongs here.
+
+## Local candidate verification
+
+The candidate CLI is `vorhem-assurance`. See [CLI contract](docs/cli-contract.md) for command and exit-code semantics. It works on supported Unix systems with a local Git repository and no hosted account.
+
+Use pinned Rust 1.101.0 and the committed lockfile (run cargo fetch --locked before offline checks):
+
+```
+cargo fmt --all -- --check
+cargo test --workspace --locked --offline
+cargo clippy --workspace --locked --offline --all-targets -- -D warnings
+cargo deny --locked check advisories licenses sources
+```
+
+Collection subprocess, same-group cleanup on normal/nonzero exit, and child Git environment isolation boundaries are verified on Linux fixtures; the caller's installed Git/PATH and repository-local configuration remain trusted inputs. Stored alternate declarations and redirected Git metadata layouts are rejected before child Git invocation, assuming stable local metadata; this is not general filesystem containment. Direct/conditional Git configuration includes and symlinked or nonregular config files are rejected with a bounded no-includes parser preflight, including config.worktree; other config values remain trusted. Unimplemented non-Unix bounded invocation fails closed. The YAML parser has a 100,000-event per-parse ceiling and bounded direct input; no partial root is returned on exhaustion. Retained workflow trees share a 500,000-event ceiling and are discarded on exhaustion, producing an incomplete assessment. Strict JSON direct input is capped at 16 MiB and 1,000,000 structural items per parse. Whole-process RSS limits, hard parser preemption, macOS/Windows runtime and independent outcome verification remain open.
 
 ## License
 
 Apache License 2.0; see [LICENSE](LICENSE). This license does not grant rights to project trademarks or to third-party material outside its applicable license. External standards and proprietary publications are not redistributed by this project.
+
+See [NOTICE](NOTICE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution.

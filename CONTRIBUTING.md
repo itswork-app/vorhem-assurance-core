@@ -8,7 +8,7 @@ Open an issue before substantial changes; describe the problem, intended scope, 
 
 ## Verification
 
-Run the actual applicable checks before requesting review. Report commands, tool versions, exact commit/artifact, actual status, coverage/limitations and negative cases. Distinguish fixture, unit and end-to-end evidence. A skipped, failed or unrun check is not PASS. Later core work will document its reproducible local build and tests before implementation changes are accepted.
+Run the actual applicable checks before requesting review. Report commands, tool versions, exact commit/artifact, actual status, coverage/limitations and negative cases. Distinguish fixture, unit and end-to-end evidence. A skipped, failed or unrun check is not PASS. Run the candidate checks in README before requesting implementation review.
 
 ## Contribution rights
 
