@@ -6,6 +6,7 @@ use std::process::ExitCode;
 use vorhem_assurance_core::{
     collector::is_valid_commit_sha,
     engine::{scan_repository, ScanOptions},
+    external_evidence::{import_zizmor, ImportError},
     model::{
         AssessmentStatus, ResourceLimits, RuleOutcome, PROFILE_ID, REPORT_SCHEMA_ID,
         RULE_PACK_VERSION,
@@ -16,7 +17,7 @@ use vorhem_assurance_core::{
 };
 
 const MAX_REPORT_BYTES: u64 = 16 * 1024 * 1024;
-const USAGE: &str = "Vorhem Assurance Core (offline candidate)\n\nUsage:\n  vorhem-assurance version\n  vorhem-assurance scan --repo PATH --commit SHA --repository OWNER/REPO [--format json|markdown]\n  vorhem-assurance verify-report --report FILE\n  vorhem-assurance verify-source --repo PATH --report FILE\n\nScan reads a local Git repository at a complete immutable SHA and writes a report to stdout.\nVerify-report checks structure and integrity; verify-source also compares evidence to a local commit. Neither proves rule truth.\nExit codes: 0 no adverse scan results / valid report; 1 adverse completed scan;\n            2 usage or I/O error; 3 incomplete or limited scan/source check; 4 invalid report/source mismatch.\n";
+const USAGE: &str = "Vorhem Assurance Core (offline candidate)\n\nUsage:\n  vorhem-assurance version\n  vorhem-assurance scan --repo PATH --commit SHA --repository OWNER/REPO [--format json|markdown]\n  vorhem-assurance verify-report --report FILE\n  vorhem-assurance verify-source --repo PATH --report FILE\n  vorhem-assurance import-zizmor --repo PATH --commit SHA --report FILE [--provenance FILE]\n\nScan reads a local Git repository at a complete immutable SHA and writes a report to stdout.\nVerify-report checks structure and integrity; verify-source also compares evidence to a local commit. Neither proves rule truth.\nImport-zizmor writes separate advisory evidence; admitted records always exit 3 (UNVERIFIED).\nExit codes: 0 no adverse scan results / valid report; 1 adverse completed scan;\n            2 usage or I/O error; 3 incomplete or limited scan/source check; 4 invalid report/source mismatch.\n";
 
 #[derive(Debug, PartialEq, Eq)]
 enum Format {
@@ -35,6 +36,12 @@ enum Invocation {
     },
     Verify {
         report: PathBuf,
+    },
+    ImportZizmor {
+        repo: PathBuf,
+        commit: String,
+        report: PathBuf,
+        provenance: Option<PathBuf>,
     },
     VerifySource {
         repo: PathBuf,
@@ -92,6 +99,36 @@ fn parse(args: Vec<OsString>) -> Result<Invocation, &'static str> {
                 commit: commit.ok_or("--commit required")?,
                 repository: repository.ok_or("--repository required")?,
                 format: format.unwrap_or(Format::Json),
+            })
+        }
+        Some("import-zizmor") => {
+            let (mut repo, mut commit, mut report, mut provenance) = (None, None, None, None);
+            while let Some(flag) = options.next() {
+                let value = options.next().ok_or("missing option value")?;
+                if value.is_empty() || value.to_string_lossy().starts_with("--") {
+                    return Err("invalid option value");
+                }
+                match flag.to_str() {
+                    Some("--repo") if repo.is_none() => repo = Some(PathBuf::from(value)),
+                    Some("--commit") if commit.is_none() => {
+                        let sha = value.into_string().map_err(|_| "commit must be UTF-8")?;
+                        if !is_valid_commit_sha(&sha) {
+                            return Err("commit must be full lowercase SHA");
+                        }
+                        commit = Some(sha);
+                    }
+                    Some("--report") if report.is_none() => report = Some(PathBuf::from(value)),
+                    Some("--provenance") if provenance.is_none() => {
+                        provenance = Some(PathBuf::from(value))
+                    }
+                    _ => return Err("unknown or duplicate import option"),
+                }
+            }
+            Ok(Invocation::ImportZizmor {
+                repo: repo.ok_or("--repo required")?,
+                commit: commit.ok_or("--commit required")?,
+                report: report.ok_or("--report required")?,
+                provenance,
             })
         }
         Some("verify-source") => {
@@ -288,6 +325,55 @@ fn run(invocation: Invocation, out: &mut impl Write, err: &mut impl Write) -> u8
                 return 4;
             }
             writeln!(out, "{body}").map(|_| code)
+        }
+        Invocation::ImportZizmor {
+            repo,
+            commit,
+            report,
+            provenance,
+        } => {
+            let Ok(repo) = explicit_repo(&repo) else {
+                let _ = writeln!(err, "Invalid local Git repository root.");
+                return 2;
+            };
+            let Ok(raw) = read_report(&report) else {
+                let _ = writeln!(err, "Cannot read bounded regular UTF-8 SARIF.");
+                return 2;
+            };
+            let Ok(provenance) = provenance.as_ref().map(|p| read_report(p)).transpose() else {
+                let _ = writeln!(err, "Cannot read bounded regular UTF-8 provenance.");
+                return 2;
+            };
+            match import_zizmor(
+                &repo,
+                &commit,
+                &raw,
+                provenance.as_deref(),
+                &ResourceLimits::default(),
+            ) {
+                Ok(evidence) => {
+                    let Ok(json) = serde_json::to_string_pretty(&evidence) else {
+                        return 4;
+                    };
+                    if json.len() as u64 + 1 > MAX_REPORT_BYTES {
+                        return 4;
+                    }
+                    // Import can never independently establish execution or coverage.
+                    writeln!(out, "{json}").map(|_| 3)
+                }
+                Err(ImportError::Incomplete) => {
+                    let _ = writeln!(err, "EXTERNAL_EVIDENCE_INCOMPLETE");
+                    return 3;
+                }
+                Err(ImportError::Mismatch) => {
+                    let _ = writeln!(err, "EXTERNAL_EVIDENCE_MISMATCH");
+                    return 4;
+                }
+                Err(ImportError::Invalid) => {
+                    let _ = writeln!(err, "INVALID_EXTERNAL_EVIDENCE");
+                    return 4;
+                }
+            }
         }
         Invocation::VerifySource { repo, report } => {
             if !cfg!(unix) {
