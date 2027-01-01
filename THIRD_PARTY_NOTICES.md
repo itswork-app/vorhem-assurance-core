@@ -946,3 +946,6 @@ Repository: https://github.com/dtolnay/zmij.
 
 - [LICENSE-MIT](third-party/licenses/23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3) — checksum-verified-crate, SHA-256 `23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3`
 
+## zizmor 1.34.0 (test fixture diagnostic text only)
+
+The external scanner is not a runtime dependency and no binary is distributed. Exact offline SARIF diagnostic output from synthetic workflow fixtures may contain MIT-licensed strings from zizmor. [Pinned upstream license](https://github.com/zizmorcore/zizmor/blob/v1.34.0/LICENSE); retained [MIT license](crates/vorhem-assurance-cli/tests/fixtures/zizmor/LICENSE-zizmor) and [fixture provenance](crates/vorhem-assurance-cli/tests/fixtures/zizmor/README.md).

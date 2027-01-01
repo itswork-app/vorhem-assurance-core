@@ -3,6 +3,7 @@ pub mod canonical;
 pub mod collector;
 pub mod engine;
 pub mod error;
+pub mod external_evidence;
 pub mod json_strict;
 pub mod model;
 pub mod parsers;
