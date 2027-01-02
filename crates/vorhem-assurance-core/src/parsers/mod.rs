@@ -7,3 +7,5 @@ pub(crate) mod toml_profile;
 
 pub(crate) mod docker_hygiene;
 pub(crate) mod iac;
+
+pub(crate) mod dart_pub;

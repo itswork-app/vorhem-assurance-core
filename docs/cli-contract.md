@@ -1,6 +1,6 @@
 # Offline CLI contract
 
-Status: unreleased candidate 0.1.0-alpha.27. The executable is `vorhem-assurance`. The CLI depends on the version-matched core and its embedded report schema, not any hosted API.
+Status: unreleased candidate 0.1.0-alpha.28. The executable is `vorhem-assurance`. The CLI depends on the version-matched core and its embedded report schema, not any hosted API.
 
 ## Build and use
 

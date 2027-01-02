@@ -1,0 +1,29 @@
+# P3-C.1 — Dart/Flutter bounded coverage candidate (issue #9)
+
+Base `3398b5bff6738fa914efcaefa215ed1fb58a163f`, accepted P3-B main. Package candidate alpha.28, rule 004 v0.1.6, rule 006 v0.1.5, rule pack 0.1.16, schema 0.18.0. No released tag or API compatibility promise. No third-party dependencies added. The standalone `dart_pub` profile is deterministic; it adds no interpreter, analyzer, target code execution, or external evidence service.
+
+## Scope decisions
+
+- Same-directory, recognized bounded YAML manifest/lock shape + exact Git raw content evidence. No workspace attribution, dependency resolution/validation, or declaration that a library must commit a lock. Missing Pub lock is UNVERIFIED because app/library/workspace purpose is not inferred. Excluded/case-conflicting aliases, resolution overrides, malformed or unsupported YAML/LFS/unavailable inputs cannot support PASS.
+- Recognize narrow direct `dart test`, `flutter test` and documented literal options. Unknown switches, help/list/nonexecution, shell syntax, variables, traversing paths and invalid counts do not establish test declarations. No inference that tests actually executed, passed, selected any tests or satisfied coverage.
+- Reference sources: [Dart package layout](https://dart.dev/tools/pub/package-layout), [Pub workspaces](https://dart.dev/tools/pub/workspaces), [Dart test](https://dart.dev/tools/dart-test), Flutter test option declarations at [3.44.0](https://github.com/flutter/flutter/blob/559ffa3f75e7402d65a8def9c28389a9b2e6fe42/packages/flutter_tools/lib/src/commands/test.dart) and Dart test runner [argument source](https://github.com/dart-lang/test/blob/fa19b76ae19d1bb48579001f7e91f31cff2b6b0d/pkgs/test_core/lib/src/runner/configuration/args.dart). SDK invocation oracle NOT RUN; only static reference syntax plus actual immutable synthetic Git CLI cases.
+
+## Actual validation (2027-01-02, Linux x86_64)
+
+Rust 1.101.0, official rustup-init digest verified, locked dependencies fetched then offline compilation. `cargo +1.101.0 fmt --all -- --check`, `cargo +1.101.0 test --workspace --locked --offline` (201 passed, 0 failed, 0 ignored; 21 test executables), `cargo +1.101.0 build --workspace --locked --offline`, `cargo +1.101.0 clippy --workspace --locked --offline --all-targets -- -D warnings`, `git diff --check`: PASS. `cargo +1.101.0 deny --locked check advisories licenses sources`: PASS (cargo-deny 0.22.3, official release digest verified).
+
+New rule regressions cover positive same-directory and nested independent pairs, missing/ancestor locks without false attribution, strict YAML malformed/duplicate/tag/alias/workspace cases, symlink exclusions and case conflicts, direct Flutter/Dart commands and non-execution/unknown/dynamic/ambiguous argument cases. The separate external CLI oracle executed 25/25 synthetic Git checks with fixed expected outcomes (6 positive test commands, 10 denial/partial test declarations, 9 Pub pair/absence/workspace/malformed/LFS/invalid UTF-8/case cases). Each scan returned a supported status and independently verified report/source integrity; targets stayed clean. Oracle evidence is local, not an independent human review.
+
+## Read-only dogfood on an actual public target
+
+Public `itswork-app/client-sdk-flutter@b777585c94968e94127debf35910daa2e421c98f` (tree `fa34002af815fdd0b19d1e0fe95b7e6401f39eaa`), cloned untouched. Prior alpha.27 P3-B source verifier returned static LIMITED (exit 3), 619 tracked paths inventoried, 10 relevant files retrieved/parsed, 112 evidence records. Rule 004 was NOT_APPLICABLE and rule 006 PARTIAL despite a tracked root pubspec/lock pair and literal Flutter test declarations at build.yaml lines 100 and 102.
+
+Candidate alpha.28 debug binary SHA-256 `3a4705c0cec34acf2b86dfff55ae2d818a002824f0d5635a8c05fc944127e858`. Actual scan exit 3, `verify-report` 0, `verify-source` 0, 619 tracked paths, 13 files retrieved/parsed, 118 source evidence records. JSON SHA-256 `74989ce1f314a7f148c9b6958978b01fbd53d009d3f57cdf141c09c1426f2471`; manifest digest `4814aaa2dc475e7eae9b72e34c468bed58cc3fb110ef62f1ffe7717fa9e41151`.
+
+- 004 UNVERIFIED: actual root pair hash-bound and accepted; example/pubspec.yaml has no canonical local lock, so no guessed parent attribution or false app policy failure.
+- 006 PASS for two literal command declarations at `.github/workflows/build.yaml` lines 100/102; this is declaration recognition only.
+- Overall 5 PASS, 3 FAIL, 3 NOT_APPLICABLE, 2 UNVERIFIED, 1 PARTIAL. Existing adverse policy signals remain, including write-permission declarations (not proof of exploitation) and mutable action references. Report/source integrity does not certify those verdicts or execution. Git target remained clean; no target commands/workflows were executed. Exact target CI query returned no runs/check-runs on the fork; runtime CI remains unverified. The alpha.27 JSON was rejected by candidate `verify-report` (exit 4); rescan rather than relabel.
+
+Private consumer Git checkout unavailable from the review environment; Rzuno/Vorhem dogfood NOT RUN; no private data in this repository. Candidate hosted CI, independent maintainer review and owner DCO/push pending. P3-B quickstart is intentionally pinned to its previously accepted alpha.27 build; no new release or tag. P3-C.2 CI evidence authentication and wider language/SDK/MCP remain separate review scopes.
+
+Fresh handoff replay: a separate actual GitHub clone at the base accepted the indexed candidate patch and matched pre-evidence tree `56e160fd785f3e8c548884c00aff4991f91a6d09`. First fresh rebuild hit local temporary-storage exhaustion (no space left on device); cleaning only the previous own build cache and rerunning on that unchanged fresh applied tree passed all 201 tests, 0 failed/ignored. This final evidence-only paragraph does not change runtime or tests.

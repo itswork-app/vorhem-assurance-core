@@ -4,6 +4,7 @@ use crate::model::{
     EvidenceDisposition, FactValue, ParserStatus, RuleOutcome, RuleResult, Severity, SourceLocator,
     ToolIdentity, SCANNER_VERSION,
 };
+use crate::parsers::dart_pub::bounded_dart_test_args;
 use crate::parsers::yaml_safe::{
     parse_yaml_with_workflow_budget, LocatedNode, YamlNode, YamlParseReport,
     YAML_WORKFLOW_BUDGET_ERROR,
@@ -393,7 +394,7 @@ pub fn eval_repo_006(ctx: &mut EvalContext<'_>, workflows: &[ParsedWorkflow]) ->
             &rule,
             "CI workflows lack confirmed test declaration",
             "Workflows exist, but either no recognized test command was declared or some workflows failed safe parsing.",
-            "Declare explicit test commands (e.g., cargo test, npm test, pytest, go test) in a valid workflow step.",
+            "Declare explicit test commands (e.g., cargo test, npm test, pytest, go test, flutter test, dart test) in a valid workflow step.",
         );
         rule
     } else {
@@ -447,6 +448,8 @@ fn match_test_command(cmd: &str) -> Option<&'static str> {
         (&["bundle", "exec", "rspec"], "rspec"),
         (&["phpunit"], "phpunit"),
         (&["ctest"], "ctest"),
+        (&["flutter", "test"], "flutter_test"),
+        (&["dart", "test"], "dart_test"),
     ];
     let (prefix, id) = patterns
         .iter()
@@ -456,6 +459,7 @@ fn match_test_command(cmd: &str) -> Option<&'static str> {
         return None;
     }
     let supported = match *id {
+        "flutter_test" | "dart_test" => bounded_dart_test_args(args, *id == "flutter_test"),
         "go_test" => bounded_test_args(
             args,
             &[

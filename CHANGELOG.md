@@ -2,6 +2,12 @@
 
 This project follows Semantic Versioning for the package, with profile, rule pack and report schema versions tracked separately. Public release requires rights, compatibility and independent evidence review.
 
+## 0.1.0-alpha.28 — 2027-01-02 (unreleased candidate)
+
+- P3-C.1: bounded Dart/Pub same-directory manifest and lockfile evidence, without guessing application/library policy or workspace attribution; excluded, ambiguous or malformed candidates remain UNVERIFIED.
+- Recognize narrow direct Flutter/Dart test declarations and literal options; no execution evidence or language compiler integration.
+- Rule 004 v0.1.6 and 006 v0.1.5, rule pack 0.1.16, report schema 0.18.0: rescan older reports. No dependencies or profile change.
+
 ## 0.1.0-alpha.27 — 2027-01-01 (unreleased candidate)
 
 - Match verified CTest 3.29.0 separate and compact parallel counts with one optional leading plus, including zero and leading zeros. Reject unsupported equals forms (short form fails, long form may be ignored) and retain conservative unknown/nonexecution rejection. No runtime execution or platform-specific range claim.

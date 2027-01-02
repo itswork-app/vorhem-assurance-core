@@ -3,11 +3,11 @@ use crate::json_strict::parse_strict_json;
 use serde_json::Value;
 
 const EMBEDDED_REPORT_SCHEMA: &str =
-    include_str!("../../../schemas/2020-12/assurance-report-0.17.schema.json");
+    include_str!("../../../schemas/2020-12/assurance-report-0.18.schema.json");
 
 /// Validates a raw JSON report string against:
 /// 1. Strict UTF-8 JSON parser (rejects duplicate keys, floats, and depth > max_depth)
-/// 2. Embedded offline Draft 2020-12 JSON Schema (`urn:vorhem:assurance:schema:assurance-report:0.17`)
+/// 2. Embedded offline Draft 2020-12 JSON Schema (`urn:vorhem:assurance:schema:assurance-report:0.18`)
 pub fn validate_report_json_str(
     raw: &str,
     max_depth: usize,
