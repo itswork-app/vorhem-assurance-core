@@ -1,0 +1,22 @@
+name: Vorhem Assurance (preview)
+description: Verify an exact detached Git checkout using a pinned, independent offline static verifier.
+inputs:
+  target-path:
+    description: Repository checkout directory relative to GITHUB_WORKSPACE (use . for its root).
+    required: true
+  target-sha:
+    description: Full lowercase 40-character Git commit SHA expected in the detached checkout.
+    required: true
+  repository-label:
+    description: Caller-supplied owner/repository label; not authenticated ownership.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Build pinned verifier and assess exact source
+      shell: bash
+      env:
+        ASSURANCE_TARGET_PATH: ${{ inputs.target-path }}
+        ASSURANCE_TARGET_SHA: ${{ inputs.target-sha }}
+        ASSURANCE_REPOSITORY_LABEL: ${{ inputs.repository-label }}
+      run: bash "$GITHUB_ACTION_PATH/actions/static-assurance/run.sh"

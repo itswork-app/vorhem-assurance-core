@@ -2,6 +2,10 @@
 
 This project follows Semantic Versioning for the package, with profile, rule pack and report schema versions tracked separately. Public release requires rights, compatibility and independent evidence review.
 
+## Unreleased — P3-D reusable Action preview
+
+- Add opt-in Linux source-pinned composite static gate, exact detached checkout/subject binding, private scratch cleanup, fail-closed outcome handling, inert consumer workflow and synthetic Action CI fixture. No Core or report schema change; release authorization separate.
+
 ## Unreleased — P3-C.2 GitHub Actions CI evidence boundary (separate sidecar)
 
 - Added separate `vorhem-ci-github` crate and CLI sidecar commands (`observe-github-ci`, `import-github-ci`, `verify-ci-evidence`) implementing contract `urn:vorhem:assurance:ci-evidence:github-actions:0.1` (`0.1.0`).
