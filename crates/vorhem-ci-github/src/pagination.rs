@@ -25,6 +25,9 @@ pub fn parse_next_link(link_header: Option<&str>) -> Result<Option<String>, CiEr
         {
             return Err(CiError::PaginationError);
         }
+        if !params.trim_start().starts_with(';') {
+            return Err(CiError::PaginationError);
+        }
         let mut is_next = false;
         let mut saw_rel = false;
         for param in params.split(';').skip(1) {
@@ -34,15 +37,23 @@ pub fn parse_next_link(link_header: Option<&str>) -> Result<Option<String>, CiEr
             }
             let (k, v) = param.split_once('=').ok_or(CiError::PaginationError)?;
             if k.trim().eq_ignore_ascii_case("rel") {
+                if saw_rel {
+                    return Err(CiError::PaginationError);
+                }
                 saw_rel = true;
                 let v = v.trim();
                 let unquoted = v
                     .strip_prefix('"')
                     .and_then(|s| s.strip_suffix('"'))
                     .unwrap_or(v);
-                if unquoted.split_ascii_whitespace().any(|tok| tok == "next") {
-                    is_next = true;
+                let next_count = unquoted
+                    .split_ascii_whitespace()
+                    .filter(|tok| *tok == "next")
+                    .count();
+                if next_count > 1 {
+                    return Err(CiError::PaginationError);
                 }
+                is_next = next_count == 1;
             }
         }
         if !saw_rel {
@@ -105,6 +116,28 @@ pub fn validate_next_page_url(
     expected_next_page: usize,
     expected_head_sha: Option<&str>,
 ) -> Result<(), CiError> {
+    validate_next_page_url_with_page_size(
+        url,
+        canonical_full_name,
+        repo_id,
+        expected_suffix,
+        expected_next_page,
+        expected_head_sha,
+        None,
+    )
+}
+
+/// The live collector binds the page size as well as the page number, since
+/// changing or dropping it changes the offset on GitHub.
+pub(crate) fn validate_next_page_url_with_page_size(
+    url: &str,
+    canonical_full_name: &str,
+    repo_id: u64,
+    expected_suffix: &str,
+    expected_next_page: usize,
+    expected_head_sha: Option<&str>,
+    expected_per_page: Option<usize>,
+) -> Result<(), CiError> {
     let after_origin = url
         .strip_prefix(GITHUB_API_ORIGIN)
         .ok_or(CiError::PaginationError)?;
@@ -126,6 +159,7 @@ pub fn validate_next_page_url(
 
     let mut page_val: Option<usize> = None;
     let mut sha_val: Option<&str> = None;
+    let mut per_page_val: Option<usize> = None;
     for pair in query.split('&') {
         if pair.is_empty() {
             return Err(CiError::PaginationError);
@@ -141,9 +175,10 @@ pub fn validate_next_page_url(
             }
             "per_page" => {
                 let parsed = v.parse::<usize>().map_err(|_| CiError::PaginationError)?;
-                if parsed == 0 || parsed > 100 {
+                if parsed == 0 || parsed > 100 || per_page_val.is_some() {
                     return Err(CiError::PaginationError);
                 }
+                per_page_val = Some(parsed);
             }
             "head_sha" => {
                 if sha_val.is_some() {
@@ -161,10 +196,8 @@ pub fn validate_next_page_url(
     if page_val != Some(expected_next_page) {
         return Err(CiError::PaginationError);
     }
-    if let Some(expected_sha) = expected_head_sha {
-        if sha_val != Some(expected_sha) {
-            return Err(CiError::PaginationError);
-        }
+    if sha_val != expected_head_sha || expected_per_page.is_some_and(|n| per_page_val != Some(n)) {
+        return Err(CiError::PaginationError);
     }
     Ok(())
 }

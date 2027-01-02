@@ -1733,3 +1733,358 @@ fn finding3_refetches_latest_run_after_jobs_and_rejects_race_rerun_or_non_succes
     );
     assert_eq!(imported.status, CiEvidenceStatus::Unverified);
 }
+
+// P3-C.2B: exercise the same endpoint evidence through live transport and imported JSON.
+fn transport_for_bundle(bundle: &Value) -> SequenceTransport {
+    let run_url = format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs/{RUN_ID}");
+    let list_url = format!(
+        "{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs?head_sha={SHA}&per_page=100&page=1"
+    );
+    let mut map = happy_transport_map();
+    let page = &bundle["runs_pages"][0];
+    map.insert(
+        list_url,
+        json_ok(
+            &json!({"total_count": page["total_count"], "workflow_runs": page["workflow_runs"]}),
+            None,
+            "P3C2B-LIST",
+        ),
+    );
+    map.insert(
+        run_url.clone(),
+        json_ok(&bundle["run_response"], None, "P3C2B-RUN"),
+    );
+    map.insert(
+        format!("{run_url}/attempts/1"),
+        json_ok(&bundle["attempt_response"], None, "P3C2B-ATTEMPT"),
+    );
+    let transport = SequenceTransport::from_single_map(map);
+    if let Some(post) = bundle.get("post_jobs_run_response") {
+        transport.push_response(&run_url, json_ok(post, None, "P3C2B-FINAL"));
+    }
+    transport
+}
+
+fn assert_both_bundle_paths(
+    bundle: &Value,
+    request: &CiEvidenceRequest,
+    expected: Option<CiError>,
+) {
+    let limits = CiEvidenceLimits::default();
+    let live = observe_github_ci(&transport_for_bundle(bundle), request, &limits);
+    let imported = import_github_ci_bundle(&bundle.to_string(), request, &limits);
+    if let Some(error) = expected {
+        assert_eq!(live.unwrap_err(), error, "live evidence: {bundle}");
+        assert_eq!(imported.unwrap_err(), error, "imported evidence: {bundle}");
+    } else {
+        let live = live.unwrap();
+        let imported = imported.unwrap();
+        assert_eq!(live.status, CiEvidenceStatus::ObservedCiPass);
+        assert_eq!(imported.status, CiEvidenceStatus::Unverified);
+        assert_eq!(live.workflow_path, WORKFLOW_PATH);
+        assert_eq!(imported.workflow_path, WORKFLOW_PATH);
+    }
+}
+
+#[test]
+fn p3c2b_ref_conflicts_cannot_hide_behind_missing_ref() {
+    let qualified = |r: &str| json!(format!("{WORKFLOW_PATH}@{r}"));
+    // Listing vs attempt, listing vs final, attempt vs final. Initial bare path
+    // must not break consistency between any two qualified observations.
+    for (listed, attempt, final_ref) in [
+        (Some("main"), Some("release"), None),
+        (Some("main"), None, Some("release")),
+        (None, Some("main"), Some("release")),
+    ] {
+        let mut bundle = happy_bundle_json();
+        bundle["post_jobs_run_response"] = bundle["run_response"].clone();
+        if let Some(r) = listed {
+            bundle["runs_pages"][0]["workflow_runs"][0]["path"] = qualified(r);
+        }
+        if let Some(r) = attempt {
+            bundle["attempt_response"]["path"] = qualified(r);
+        }
+        if let Some(r) = final_ref {
+            bundle["post_jobs_run_response"]["path"] = qualified(r);
+        }
+        assert_both_bundle_paths(&bundle, &base_request(), Some(CiError::WorkflowMismatch));
+    }
+    // Bare paths are compatible with one consistent nonempty ref.
+    let mut bundle = happy_bundle_json();
+    bundle["runs_pages"][0]["workflow_runs"][0]["path"] = qualified("main");
+    bundle["attempt_response"]["path"] = qualified("main");
+    bundle["post_jobs_run_response"] = bundle["run_response"].clone();
+    assert_both_bundle_paths(&bundle, &base_request(), None);
+    // Imported bundles without optional final response still bind listing and attempt.
+    bundle
+        .as_object_mut()
+        .unwrap()
+        .remove("post_jobs_run_response");
+    bundle["attempt_response"]["path"] = qualified("release");
+    assert_eq!(
+        import_github_ci_bundle(
+            &bundle.to_string(),
+            &base_request(),
+            &CiEvidenceLimits::default()
+        ),
+        Err(CiError::WorkflowMismatch)
+    );
+}
+
+#[test]
+fn p3c2b_valid_plus_ref_participates_in_matching_and_ambiguity() {
+    let qualified = json!(format!("{WORKFLOW_PATH}@release/v1.2.3+build.1"));
+    let mut bundle = happy_bundle_json();
+    bundle["runs_pages"][0]["workflow_runs"][0]["path"] = qualified.clone();
+    bundle["run_response"]["path"] = qualified.clone();
+    bundle["attempt_response"]["path"] = qualified.clone();
+    bundle["post_jobs_run_response"] = bundle["run_response"].clone();
+    assert_both_bundle_paths(&bundle, &base_request(), None);
+
+    let mut bundle = happy_bundle_json();
+    let mut sibling = bundle["run_response"].clone();
+    sibling["id"] = json!(RUN_ID + 1);
+    sibling["path"] = qualified;
+    sibling["url"] = json!(format!(
+        "{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs/{}",
+        RUN_ID + 1
+    ));
+    sibling["html_url"] = json!(format!(
+        "https://github.com/{REPO_NAME}/actions/runs/{}",
+        RUN_ID + 1
+    ));
+    bundle["runs_pages"][0]["workflow_runs"]
+        .as_array_mut()
+        .unwrap()
+        .push(sibling);
+    bundle["runs_pages"][0]["total_count"] = json!(2);
+    let mut request = base_request();
+    request.expected_run_id = None;
+    assert_both_bundle_paths(&bundle, &request, Some(CiError::AmbiguousRuns));
+}
+
+#[test]
+fn p3c2b_explicit_stale_attempt_precedes_unrelated_adverse_outcome() {
+    for (status, conclusion) in [
+        ("completed", Some("failure")),
+        ("completed", Some("cancelled")),
+        ("in_progress", None),
+    ] {
+        let mut bundle = happy_bundle_json();
+        let run = run_json(
+            RUN_ID,
+            REPO_ID,
+            REPO_NAME,
+            REPO_ID,
+            SHA,
+            WORKFLOW_ID,
+            WORKFLOW_PATH,
+            2,
+            status,
+            conclusion,
+        );
+        bundle["runs_pages"][0]["workflow_runs"][0] = run.clone();
+        bundle["run_response"] = run;
+        // The caller pinned attempt #1. Never classify attempt #2's result as #1.
+        assert_both_bundle_paths(&bundle, &base_request(), Some(CiError::AttemptMismatch));
+    }
+}
+
+#[test]
+fn p3c2b_ref_policy_preserves_safe_git_chars_and_rejects_hidden_siblings() {
+    use vorhem_ci_github::model::is_valid_workflow_ref;
+    for valid in [
+        "release/v1.2.3+build.1",
+        "release/café",
+        "topic/foo./bar",
+        "release/a#b%1",
+    ] {
+        assert!(is_valid_workflow_ref(valid), "valid ref: {valid}");
+    }
+    for invalid in [
+        "",
+        "refs//heads/main",
+        "../main",
+        "heads/.hidden",
+        "heads/foo.lock",
+        "refs/main.",
+        "refs/main@",
+        "refs/a b",
+        "refs/a\u{7f}b",
+        "refs/a:b",
+        "refs/a?b",
+        "refs/a*b",
+        "refs/a[b",
+        "refs/a^b",
+        "refs/a~b",
+        "refs/a\\b",
+    ] {
+        assert!(!is_valid_workflow_ref(invalid), "invalid ref: {invalid}");
+    }
+    // A malformed qualifier on the same workflow cannot disappear before the
+    // unpinned ambiguity decision.
+    let mut bundle = happy_bundle_json();
+    let mut sibling = bundle["run_response"].clone();
+    sibling["id"] = json!(RUN_ID + 1);
+    sibling["path"] = json!(format!("{WORKFLOW_PATH}@main@other"));
+    sibling["url"] = json!(format!(
+        "{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs/{}",
+        RUN_ID + 1
+    ));
+    sibling["html_url"] = json!(format!(
+        "https://github.com/{REPO_NAME}/actions/runs/{}",
+        RUN_ID + 1
+    ));
+    bundle["runs_pages"][0]["workflow_runs"]
+        .as_array_mut()
+        .unwrap()
+        .push(sibling);
+    bundle["runs_pages"][0]["total_count"] = json!(2);
+    let mut request = base_request();
+    request.expected_run_id = None;
+    assert_both_bundle_paths(&bundle, &request, Some(CiError::WorkflowMismatch));
+}
+
+// Follow-up review: a selected listing, detail and attempt must describe the
+// same run, and an HTML URL prefix is not an identity proof.
+#[test]
+fn p3c2b_selected_run_identity_is_consistent_across_endpoints() {
+    let mut bundle = happy_bundle_json();
+    bundle["runs_pages"][0]["workflow_runs"][0]["head_repository"]["id"] = json!(REPO_ID + 1);
+    assert_both_bundle_paths(&bundle, &base_request(), Some(CiError::RepositoryMismatch));
+
+    let mut bundle = happy_bundle_json();
+    bundle["attempt_response"]["html_url"] = json!(format!(
+        "https://github.com/{REPO_NAME}/actions/runs/{RUN_ID}9"
+    ));
+    assert_both_bundle_paths(&bundle, &base_request(), Some(CiError::RepositoryMismatch));
+
+    let mut bundle = happy_bundle_json();
+    bundle["attempt_response"]["event"] = json!("pull_request");
+    assert_both_bundle_paths(&bundle, &base_request(), Some(CiError::RunIdMismatch));
+
+    let mut bundle = happy_bundle_json();
+    bundle["post_jobs_run_response"] = bundle["run_response"].clone();
+    bundle["post_jobs_run_response"]["event"] = json!("pull_request");
+    assert_both_bundle_paths(&bundle, &base_request(), Some(CiError::RunIdMismatch));
+}
+
+#[test]
+fn p3c2b_pagination_rejects_duplicate_and_changed_query_contract() {
+    let run_list = format!(
+        "{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs?head_sha={SHA}&per_page=100&page=2"
+    );
+    assert_eq!(
+        parse_next_link(Some(&format!("<{run_list}>; rel=\"next\"; rel=\"next\""))),
+        Err(CiError::PaginationError)
+    );
+    assert_eq!(
+        validate_next_page_url(
+            &format!("{run_list}&per_page=1"),
+            REPO_NAME,
+            REPO_ID,
+            "/actions/runs",
+            2,
+            Some(SHA)
+        ),
+        Err(CiError::PaginationError)
+    );
+    let jobs_suffix = format!("/actions/runs/{RUN_ID}/attempts/1/jobs");
+    let jobs_base = format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}{jobs_suffix}");
+    assert_eq!(
+        validate_next_page_url(
+            &format!("{jobs_base}?per_page=100&page=2&head_sha={SHA}"),
+            REPO_NAME,
+            REPO_ID,
+            &jobs_suffix,
+            2,
+            None
+        ),
+        Err(CiError::PaginationError)
+    );
+
+    // Changed per_page can shift offset and hide jobs even when total_count
+    // and fabricated page items happen to add up to the declared count.
+    let jobs = default_jobs_vec();
+    for query in ["per_page=1&page=2", "page=2"] {
+        let second = format!("{jobs_base}?{query}");
+        let mut map = happy_transport_map();
+        map.insert(
+            format!("{jobs_base}?per_page=100&page=1"),
+            json_ok(
+                &json!({"total_count":2, "jobs":[jobs[0].clone()]}),
+                Some(&format!("<{second}>; rel=\"next\"")),
+                "JOB-PAGE-1",
+            ),
+        );
+        map.insert(
+            second,
+            json_ok(
+                &json!({"total_count":2, "jobs":[jobs[1].clone()]}),
+                None,
+                "JOB-PAGE-2",
+            ),
+        );
+        assert_eq!(
+            observe_github_ci(
+                &MockTransport::new(map),
+                &base_request(),
+                &CiEvidenceLimits::default()
+            ),
+            Err(CiError::PaginationError)
+        );
+    }
+}
+
+#[test]
+fn p3c2b_verified_record_rejects_impossible_internal_metadata_even_if_rehashed() {
+    use vorhem_ci_github::model::compute_evidence_digest;
+    let record = observe_github_ci(
+        &MockTransport::new(happy_transport_map()),
+        &base_request(),
+        &CiEvidenceLimits::default(),
+    )
+    .unwrap();
+    for index in 0..8 {
+        let mut bad = record.clone();
+        match index {
+            0 => bad.runs_pagination.pages_fetched = 0,
+            1 => {
+                bad.jobs_pagination.observed_item_count = 1;
+                bad.jobs_pagination.declared_total_count = 1;
+            }
+            2 => bad.sibling_runs_for_sha_and_workflow = 0,
+            3 => bad.skipped_non_required_jobs = 999,
+            4 => bad.required_jobs[0].name = "".into(),
+            5 => bad.run_number = 0,
+            6 => bad.workflow_name = "".into(),
+            7 => bad.required_jobs[0].verified_required_steps[0].name = "".into(),
+            _ => unreachable!(),
+        }
+        bad.evidence_digest = compute_evidence_digest(&bad).unwrap();
+        assert_eq!(
+            verify_ci_evidence_str(&serde_json::to_string(&bad).unwrap()),
+            Err(CiError::EvidenceIntegrityError),
+            "case {index}"
+        );
+    }
+}
+
+#[test]
+fn p3c2b_rejects_non_json_media_type_with_json_prefix() {
+    let mut map = happy_transport_map();
+    let repo_url = format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}");
+    let mut response = map.remove(&repo_url).unwrap().unwrap();
+    response
+        .headers
+        .insert("content-type".into(), "application/jsonp".into());
+    map.insert(repo_url, Ok(response));
+    assert_eq!(
+        observe_github_ci(
+            &MockTransport::new(map),
+            &base_request(),
+            &CiEvidenceLimits::default()
+        ),
+        Err(CiError::ApiProtocolViolation)
+    );
+}

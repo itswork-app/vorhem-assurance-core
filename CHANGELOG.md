@@ -8,6 +8,7 @@ This project follows Semantic Versioning for the package, with profile, rule pac
 - Verifies repository ID, exact 40-char lowercase head SHA, workflow path/ID, unique run ID, latest rerun attempt, required jobs/steps, status/conclusion, and strict RFC 8288 pagination against `https://api.github.com` read-only with fail-closed behavior and zero new third-party dependencies.
 - Enforces an explicit provenance boundary between live official API observation (`GITHUB_API_LIVE_OBSERVATION`) and unauthenticated local JSON import (`IMPORTED_UNAUTHENTICATED_JSON`, always `UNVERIFIED` / exit 3), with explicit non-claims that green CI does not prove whole-software correctness.
 - P3-C.2A remediation: rejects contradictory run/attempt/listing status or conclusion before admitting evidence, safely normalizes GitHub ref-qualified workflow paths (`@ref`) with strict ref and SHA/ID validation, and re-fetches latest run detail after reading all jobs to reject race reruns/superseded attempts within the documented post-jobs snapshot boundary.
+- P3-C.2B: preserve every asserted workflow ref, accept valid bounded Git ref characters, prioritize pinned stale attempts, validate selected run identity and event, bind pagination continuations and harden report structural integrity and JSON media-type checks.
 - Zero changes to `vorhem-assurance-core` (`0.1.0-alpha.28`), rule pack (`0.1.16`), or report schema (`0.18.0`).
 
 ## 0.1.0-alpha.28 — 2027-01-02 (unreleased candidate)

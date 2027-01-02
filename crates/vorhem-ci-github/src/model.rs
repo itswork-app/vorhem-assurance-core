@@ -177,15 +177,21 @@ pub fn is_valid_workflow_ref(ref_part: &str) -> bool {
     {
         return false;
     }
-    if !ref_part
-        .bytes()
-        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'/'))
+    // Git refs allow characters such as '+' and non-ASCII text. This suffix is
+    // response data only; it is never inserted into a URL, command or filesystem
+    // path. Reject the workflow-path delimiter '@' in addition to Git's
+    // forbidden characters and whitespace/control characters.
+    if ref_part.chars().any(|c| {
+        c.is_control()
+            || c.is_whitespace()
+            || matches!(c, '~' | '^' | ':' | '?' | '*' | '[' | '\\' | '@')
+    }) || ref_part.ends_with('.')
     {
         return false;
     }
-    ref_part.split('/').all(|seg| {
-        !seg.is_empty() && !seg.starts_with('.') && !seg.ends_with('.') && !seg.ends_with(".lock")
-    })
+    ref_part
+        .split('/')
+        .all(|seg| !seg.is_empty() && !seg.starts_with('.') && !seg.ends_with(".lock"))
 }
 
 pub fn is_valid_name(name: &str) -> bool {
@@ -562,7 +568,10 @@ pub fn validate_serialized_evidence(raw: &str) -> Result<VerifyEvidenceResult, C
         || !is_valid_github_sha1(&record.commit_sha)
         || !is_valid_workflow_path(&record.workflow_path)
         || record.workflow_id == 0
+        || !is_valid_name(&record.workflow_name)
         || record.run_id == 0
+        || record.run_number == 0
+        || !is_valid_name(&record.event)
         || record.run_attempt == 0
         || record.latest_run_attempt < record.run_attempt
         || record.run_attempt != record.latest_run_attempt
@@ -571,9 +580,16 @@ pub fn validate_serialized_evidence(raw: &str) -> Result<VerifyEvidenceResult, C
         || record.run_conclusion != "success"
         || !record.runs_pagination.pagination_complete
         || !record.jobs_pagination.pagination_complete
+        || record.runs_pagination.pages_fetched == 0
+        || record.jobs_pagination.pages_fetched == 0
+        || record.sibling_runs_for_sha_and_workflow == 0
+        || record.sibling_runs_for_sha_and_workflow > record.runs_pagination.observed_item_count
+        || (record.required_jobs.len() as u64).saturating_add(record.skipped_non_required_jobs)
+            > record.jobs_pagination.observed_item_count
         || record.runs_pagination.observed_item_count != record.runs_pagination.declared_total_count
         || record.jobs_pagination.observed_item_count != record.jobs_pagination.declared_total_count
         || record.required_jobs.is_empty()
+        || record.required_jobs.len() > 200
         || record.raw_response_sha256s.is_empty()
         || record
             .raw_response_sha256s
@@ -613,6 +629,7 @@ pub fn validate_serialized_evidence(raw: &str) -> Result<VerifyEvidenceResult, C
                     .as_deref()
                     .is_some_and(is_valid_hex64)
                 || !record.api_request_ids.is_empty()
+                || record.observed_at.is_some()
             {
                 return Err(CiError::EvidenceIntegrityError);
             }
@@ -623,6 +640,7 @@ pub fn validate_serialized_evidence(raw: &str) -> Result<VerifyEvidenceResult, C
     let mut seen_job_names = BTreeSet::new();
     for job in &record.required_jobs {
         if job.job_id == 0
+            || !is_valid_name(&job.name)
             || !seen_job_ids.insert(job.job_id)
             || !seen_job_names.insert(job.name.as_str())
             || job.run_id != record.run_id
@@ -637,6 +655,7 @@ pub fn validate_serialized_evidence(raw: &str) -> Result<VerifyEvidenceResult, C
         let mut seen_step_names = BTreeSet::new();
         for step in &job.verified_required_steps {
             if step.number == 0
+                || !is_valid_name(&step.name)
                 || !seen_step_nums.insert(step.number)
                 || !seen_step_names.insert(step.name.as_str())
                 || step.status != "completed"
