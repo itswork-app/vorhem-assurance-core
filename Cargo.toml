@@ -1,9 +1,9 @@
 [workspace]
-members = ["crates/vorhem-assurance-core", "crates/vorhem-ci-github", "crates/vorhem-assurance-cli"]
+members = ["crates/aivogt-assurance-core", "crates/aivogt-ci-github", "crates/aivogt-assurance-cli"]
 resolver = "2"
 
 [workspace.package]
-version = "0.1.0-alpha.28"
+version = "0.1.0-alpha.29"
 edition = "2021"
 license = "Apache-2.0"
-authors = ["Vorhem Assurance"]
+authors = ["AivoGT Assurance"]

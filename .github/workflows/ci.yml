@@ -3,6 +3,21 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      observed_sha:
+        description: Exact SHA of a previously completed public CI run
+        required: true
+        type: string
+      observed_run_id:
+        description: Previously completed CI run ID
+        required: true
+        type: string
+      observed_attempt:
+        description: Latest previously completed attempt number
+        required: true
+        type: string
+        default: '1'
 permissions:
   contents: read
 jobs:
@@ -38,9 +53,43 @@ jobs:
           cargo --version
           cargo fetch --locked
           cargo fmt --all -- --check
-          cargo test --workspace --locked --offline
+      - name: Test locked workspace
+        run: cargo test --workspace --locked --offline
+      - name: Build and lint locked workspace
+        run: |
           cargo build --workspace --locked --offline
           cargo clippy --workspace --all-targets --locked --offline -- -D warnings
+      - name: Observe previously completed public CI
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          OBSERVED_SHA: ${{ inputs.observed_sha }}
+          OBSERVED_RUN_ID: ${{ inputs.observed_run_id }}
+          OBSERVED_ATTEMPT: ${{ inputs.observed_attempt }}
+        run: |
+          set -euo pipefail
+          umask 077
+          out="$(mktemp -d "$RUNNER_TEMP/assurance-observation.XXXXXXXX")"
+          trap 'rm -rf -- "$out"' EXIT
+          target/debug/aivogt-assurance observe-github-ci \
+            --repository itswork-app/aivogt-assurance-core \
+            --repo-id 1519774536 --commit "$OBSERVED_SHA" \
+            --workflow .github/workflows/ci.yml --workflow-id 475935315 \
+            --run-id "$OBSERVED_RUN_ID" --attempt "$OBSERVED_ATTEMPT" \
+            --require-job oss-foundation --require-job core-candidate \
+            --require-job action-candidate \
+            --require-step 'action-candidate::Reject unsafe Cargo configuration contexts' \
+            --require-step 'action-candidate::Exercise actual composite Action against clean synthetic source' \
+            > "$out/evidence.json"
+          target/debug/aivogt-assurance verify-ci-evidence --evidence "$out/evidence.json"
+          python3 -I - "$out/evidence.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as f:
+              report = json.load(f)
+          assert report["status"] == "OBSERVED_CI_PASS"
+          assert report["evidence_origin"] == "GITHUB_API_LIVE_OBSERVATION"
+          print("PASS bounded official API CI observation (previous completed run only)")
+          PY
   action-candidate:
     runs-on: ubuntu-latest
     timeout-minutes: 15

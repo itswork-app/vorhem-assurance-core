@@ -2,13 +2,35 @@
 
 This is a source-build preview for Linux, not a released package, hosted service or security certification. The public workspace contains the Rust library, CLI, versioned report schema, and advisory adapter. A consumer repository does not link the Rust library into its application, modify its runtime, or send code to a service. A developer, CI job, or AI executor may run the same verifier as an independent read-only step.
 
-## 1. Build the known candidate
+## Current AivoGT candidate build
+
+After a maintainer approves an immutable alpha.29 source SHA, use a clean separate checkout. This is not a released package or an instruction to build arbitrary PR content.
+
+```bash
+set -euo pipefail
+read -r -p 'Reviewed AivoGT source commit SHA: ' APPROVED_SHA
+[[ "$APPROVED_SHA" =~ ^[0-9a-f]{40}$ ]]
+git clone https://github.com/itswork-app/aivogt-assurance-core.git aivogt-assurance-core
+cd -P aivogt-assurance-core
+git checkout --detach "$APPROVED_SHA"
+test "$(git rev-parse HEAD)" = "$APPROVED_SHA"
+rustup toolchain install 1.101.0 --profile minimal --component rustfmt --component clippy
+cargo +1.101.0 fetch --locked
+cargo +1.101.0 build --workspace --locked --offline
+target/debug/aivogt-assurance version
+```
+
+The historical reference below remains pinned to its original executable and evidence. Do not mix it with the new CLI until its verifier pin and fixtures are reviewed together.
+
+## 1. Build the known historical candidate
+
+The current unreleased AivoGT workspace builds `aivogt-assurance`. This replayable historical quickstart deliberately pins alpha.27; that immutable source still builds `vorhem-assurance`. Its build and reference smoke workflow must continue using that historical executable until a separately reviewed pin update.
 
 Use a clean, trusted Linux environment, installed Git, Rustup, and a normal independent Git checkout. Run the shell blocks in order within a fresh dedicated Bash shell (not your everyday interactive shell): the first block enables strict failure handling, so a failed preparation command stops the shell. Do not resume later blocks after a failed build. The caller's Git executable/PATH and certain local Git configuration are trusted; this is not an OS sandbox. Windows runtime is not supported by this candidate; macOS runtime evidence is open. Use Linux/WSL in a separately trusted environment rather than treating Windows support as proven.
 
 ```bash
 set -euo pipefail
-git clone https://github.com/itswork-app/vorhem-assurance-core.git assurance-core
+git clone https://github.com/itswork-app/aivogt-assurance-core.git assurance-core
 cd -P assurance-core
 git checkout --detach 1a9056c142fabf2dedc7095a2557b2ee7cdf5973
 test "$(git rev-parse HEAD)" = 1a9056c142fabf2dedc7095a2557b2ee7cdf5973
@@ -118,7 +140,7 @@ Stay in the Bash shell from section 1. Obtain the full SHA of a maintainer-appro
 ```bash
 read -r -p 'Approved reference fixtures commit SHA: ' FIXTURE_SHA
 [[ "$FIXTURE_SHA" =~ ^[0-9a-f]{40}$ ]]
-git clone --no-checkout https://github.com/itswork-app/vorhem-assurance-core.git ../assurance-reference
+git clone --no-checkout https://github.com/itswork-app/aivogt-assurance-core.git ../assurance-reference
 git -C ../assurance-reference checkout --detach "$FIXTURE_SHA"
 test "$(git -C ../assurance-reference rev-parse HEAD)" = "$FIXTURE_SHA"
 python3 ../assurance-reference/examples/ci/smoke-test.py --fixture-sha "$FIXTURE_SHA" --verifier "$VA"

@@ -25,7 +25,7 @@ validate_cargo_context() {
 validate_cargo_context
 readonly PIN=a7b90e8cab4b1c007494d0f2b06a9925e949a31b
 readonly TOOLCHAIN=1.101.0
-readonly REMOTE=https://github.com/itswork-app/vorhem-assurance-core.git
+readonly REMOTE=https://github.com/itswork-app/aivogt-assurance-core.git
 cd -P -- "$SCRATCH"
 # Fresh, isolated build: no ambient Git selectors, credential helpers,
 # Cargo config/target directory or caller Rust compiler/build overrides.

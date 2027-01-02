@@ -4,9 +4,11 @@ Status: candidate (not released). This contract describes the offline Rust libra
 
 ## Identity and compatibility
 
+The AivoGT brand migration does not change protocol identifiers, registered rule IDs, parser identifiers, or schema version. Historical reports retain the original namespace; the candidate scanner version and display heading are updated.
+
 | Component | Identifier / version |
 |---|---|
-| Rust package | `vorhem-assurance-core` (0.1.0-alpha.28) |
+| Rust package | `aivogt-assurance-core` (0.1.0-alpha.29) |
 | Report schema | `urn:vorhem:assurance:schema:assurance-report:0.18` (0.18.0) |
 | Repository profile | `VORHEM-PROFILE-GITHUB-REPOSITORY-v0.1` (0.1.0) |
 | Rule pack | 0.1.16 |

@@ -1,12 +1,14 @@
-# VORHEM Assurance Core
+# AivoGT Assurance Core
 
 **AI builds. Evidence verifies.**
 
-VORHEM Assurance Core is an early-stage open-source project exploring deterministic, developer-friendly software outcome assurance. The goal is to help humans and AI-assisted development teams verify an exact immutable software revision against declared requirements and traceable evidence, with clear coverage and limitations.
+AivoGT Assurance Core is an early-stage open-source project exploring deterministic, developer-friendly software outcome assurance. The goal is to help humans and AI-assisted development teams verify an exact immutable software revision against declared requirements and traceable evidence, with clear coverage and limitations.
+
+The public repository was renamed from `itswork-app/vorhem-assurance-core` to `itswork-app/aivogt-assurance-core`. AivoGT is the project brand; VORHEM is an independent consumer. Existing serialized report, evidence, rule and profile identifiers remain historical protocol names, not branding.
 
 ## Project status
 
-This repository contains an unreleased Rust core, offline CLI and report schema candidate (0.1.0-alpha.28). SDKs and a benchmark harness are not included. The verifier, CLI and schema are not yet released. No production readiness, correctness, independent certification or ISO conformity is claimed. Do not use unreleased interfaces as a security boundary.
+This repository contains an unreleased Rust core, offline CLI and report schema candidate (0.1.0-alpha.29). SDKs and a benchmark harness are not included. The verifier, CLI and schema are not yet released. No production readiness, correctness, independent certification or ISO conformity is claimed. Do not use unreleased interfaces as a security boundary.
 
 ## Design principles
 
@@ -23,7 +25,7 @@ Read [the roadmap](ROADMAP.md), [governance](GOVERNANCE.md), [contributing](CONT
 
 ## Local candidate verification
 
-The candidate CLI is `vorhem-assurance`. Start with the [developer quickstart](docs/developer-quickstart.md), including an inert CI integration reference, [source-pinned GitHub Action preview](docs/github-action-preview.md) and explicit [release policy](docs/release-policy.md). See [CLI contract](docs/cli-contract.md) for command and exit-code semantics. It works on supported Unix systems with a local Git repository and no hosted account.
+The candidate CLI is `aivogt-assurance`. Start with the [developer quickstart](docs/developer-quickstart.md), including an inert CI integration reference, [source-pinned GitHub Action preview](docs/github-action-preview.md) and explicit [release policy](docs/release-policy.md). See [CLI contract](docs/cli-contract.md) for command and exit-code semantics. It works on supported Unix systems with a local Git repository and no hosted account.
 
 Use pinned Rust 1.101.0 and the committed lockfile (run cargo fetch --locked before offline checks):
 

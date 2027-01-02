@@ -19,7 +19,7 @@ jobs:
       - name: Checkout separately pinned verifier
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          repository: itswork-app/vorhem-assurance-core
+          repository: itswork-app/aivogt-assurance-core
           ref: 1a9056c142fabf2dedc7095a2557b2ee7cdf5973
           path: assurance-core
           persist-credentials: false

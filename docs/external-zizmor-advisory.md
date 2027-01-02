@@ -4,7 +4,7 @@ Issue #5; alpha.27 base 7a454d7cbf9070167011eecf394cc3053686c07e. This is a sepa
 
 ## CLI and admitted format
 ```sh
-vorhem-assurance import-zizmor --repo /local/trusted/git-root --commit FULL_COMMIT_SHA --report /local/raw.sarif [--provenance /local/provenance.json]
+aivogt-assurance import-zizmor --repo /local/trusted/git-root --commit FULL_COMMIT_SHA --report /local/raw.sarif [--provenance /local/provenance.json]
 ```
 
 This importer does not execute zizmor, workflows or target code; it reads explicit regular UTF-8 input files and immutable local Git objects through the existing bounded collector, never fetches remote inputs, never follows SARIF references, never writes target data and produces stdout only. Existing Git trust assumptions apply. File inputs are limited to 16 MiB each; strict duplicate-key, integer-only JSON, depth 32 and structural item admission bounds reused. Repo inventory/file/aggregate/time budgets are unchanged; no whole-process RSS guarantee. Non-Unix unimplemented bounded file input fails closed.

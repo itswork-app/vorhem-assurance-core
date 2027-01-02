@@ -19,7 +19,7 @@ jobs:
           submodules: false
           lfs: false
       - name: Verify static source evidence
-        uses: itswork-app/vorhem-assurance-core@REPLACE_WITH_REVIEWED_40_HEX_ACTION_COMMIT
+        uses: itswork-app/aivogt-assurance-core@REPLACE_WITH_REVIEWED_40_HEX_ACTION_COMMIT
         with:
           target-path: consumer
           target-sha: ${{ github.sha }}

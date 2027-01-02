@@ -1,0 +1,19 @@
+[package]
+name = "aivogt-assurance-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[[bin]]
+name = "aivogt-assurance"
+path = "src/main.rs"
+
+[dependencies]
+aivogt-assurance-core = { path = "../aivogt-assurance-core" }
+aivogt-ci-github = { path = "../aivogt-ci-github" }
+serde_json = "1.0"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
