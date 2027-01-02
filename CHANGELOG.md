@@ -2,6 +2,13 @@
 
 This project follows Semantic Versioning for the package, with profile, rule pack and report schema versions tracked separately. Public release requires rights, compatibility and independent evidence review.
 
+## Unreleased — P3-C.2 GitHub Actions CI evidence boundary (separate sidecar)
+
+- Added separate `vorhem-ci-github` crate and CLI sidecar commands (`observe-github-ci`, `import-github-ci`, `verify-ci-evidence`) implementing contract `urn:vorhem:assurance:ci-evidence:github-actions:0.1` (`0.1.0`).
+- Verifies repository ID, exact 40-char lowercase head SHA, workflow path/ID, unique run ID, latest rerun attempt, required jobs/steps, status/conclusion, and strict RFC 8288 pagination against `https://api.github.com` read-only with fail-closed behavior and zero new third-party dependencies.
+- Enforces an explicit provenance boundary between live official API observation (`GITHUB_API_LIVE_OBSERVATION`) and unauthenticated local JSON import (`IMPORTED_UNAUTHENTICATED_JSON`, always `UNVERIFIED` / exit 3), with explicit non-claims that green CI does not prove whole-software correctness.
+- Zero changes to `vorhem-assurance-core` (`0.1.0-alpha.28`), rule pack (`0.1.16`), or report schema (`0.18.0`).
+
 ## 0.1.0-alpha.28 — 2027-01-02 (unreleased candidate)
 
 - P3-C.1: bounded Dart/Pub same-directory manifest and lockfile evidence, without guessing application/library policy or workspace attribution; excluded, ambiguous or malformed candidates remain UNVERIFIED.

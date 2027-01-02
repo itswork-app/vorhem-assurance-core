@@ -840,6 +840,7 @@ dependencies = [
  "libc",
  "serde_json",
  "vorhem-assurance-core",
+ "vorhem-ci-github",
 ]
 
 [[package]]
@@ -856,6 +857,19 @@ dependencies = [
  "time",
  "toml",
  "yaml-rust2",
+]
+
+[[package]]
+name = "vorhem-ci-github"
+version = "0.1.0-alpha.28"
+dependencies = [
+ "hex",
+ "libc",
+ "serde",
+ "serde_json",
+ "sha2",
+ "time",
+ "vorhem-assurance-core",
 ]
 
 [[package]]

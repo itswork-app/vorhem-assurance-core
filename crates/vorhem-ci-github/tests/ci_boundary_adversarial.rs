@@ -1,0 +1,1306 @@
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+use std::time::Instant;
+use vorhem_ci_github::{
+    import_github_ci_bundle, observe_github_ci,
+    pagination::{parse_next_link, validate_next_page_url},
+    transport::{is_safe_bearer_token, is_valid_env_var_name, parse_http_response},
+    verify_ci_evidence_str, AdverseReason, ApiObservationProof, AuthMode, CiError,
+    CiEvidenceLimits, CiEvidenceRecord, CiEvidenceRequest, CiEvidenceStatus, CurlTransport,
+    EvidenceAuthority, EvidenceOrigin, GitHubTransport, HttpResponse, RequiredStepSpec,
+    TransportTrust, GITHUB_API_ORIGIN, GITHUB_API_VERSION,
+};
+
+const REPO_NAME: &str = "itswork-app/vorhem-assurance-core";
+const REPO_ID: u64 = 1_519_774_536;
+const SHA: &str = "b3d774ce0869f7b9741dc798c8962f58aa439fe5";
+const OTHER_SHA: &str = "3398b5bff6738fa914efcaefa215ed1fb58a163f";
+const WORKFLOW_PATH: &str = ".github/workflows/ci.yml";
+const WORKFLOW_ID: u64 = 475_935_315;
+const RUN_ID: u64 = 53_282_799_416;
+
+struct MockTransport {
+    responses: Mutex<BTreeMap<String, Result<HttpResponse, CiError>>>,
+    auth_mode: AuthMode,
+    secret: Option<String>,
+}
+
+impl MockTransport {
+    fn new(map: BTreeMap<String, Result<HttpResponse, CiError>>) -> Self {
+        Self {
+            responses: Mutex::new(map),
+            auth_mode: AuthMode::UnauthenticatedPublicApi,
+            secret: None,
+        }
+    }
+
+    fn with_secret(mut self, secret: &str) -> Self {
+        self.auth_mode = AuthMode::AuthorizedTokenEnvRedacted;
+        self.secret = Some(secret.to_owned());
+        self
+    }
+}
+
+impl GitHubTransport for MockTransport {
+    fn get(
+        &self,
+        url: &str,
+        max_bytes: usize,
+        _deadline: Instant,
+    ) -> Result<HttpResponse, CiError> {
+        let guard = self.responses.lock().unwrap();
+        let entry = guard.get(url).cloned().ok_or(CiError::ApiNotFound)?;
+        let resp = entry?;
+        if resp.body.len() > max_bytes {
+            return Err(CiError::ResponseLimitExceeded);
+        }
+        Ok(resp)
+    }
+
+    fn auth_mode(&self) -> AuthMode {
+        self.auth_mode
+    }
+
+    fn secret_token(&self) -> Option<&str> {
+        self.secret.as_deref()
+    }
+}
+
+fn json_ok(body: &Value, link: Option<&str>, req_id: &str) -> Result<HttpResponse, CiError> {
+    let mut headers = BTreeMap::new();
+    headers.insert(
+        "content-type".into(),
+        "application/json; charset=utf-8".into(),
+    );
+    headers.insert(
+        "x-github-api-version-selected".into(),
+        GITHUB_API_VERSION.into(),
+    );
+    headers.insert("x-github-request-id".into(), req_id.into());
+    if let Some(l) = link {
+        headers.insert("link".into(), l.into());
+    }
+    Ok(HttpResponse {
+        status: 200,
+        headers,
+        body: serde_json::to_vec(body).unwrap(),
+    })
+}
+
+fn base_request() -> CiEvidenceRequest {
+    CiEvidenceRequest {
+        repository: REPO_NAME.into(),
+        expected_repo_id: Some(REPO_ID),
+        commit_sha: SHA.into(),
+        workflow_path: WORKFLOW_PATH.into(),
+        expected_workflow_id: Some(WORKFLOW_ID),
+        expected_run_id: Some(RUN_ID),
+        expected_attempt: Some(1),
+        required_jobs: vec!["oss-foundation".into(), "core-candidate".into()],
+        required_steps: vec![
+            RequiredStepSpec {
+                job_name: "oss-foundation".into(),
+                step_name: "Verify public foundation files".into(),
+            },
+            RequiredStepSpec {
+                job_name: "core-candidate".into(),
+                step_name: "Verify pinned toolchain and locked workspace".into(),
+            },
+        ],
+        allow_private: false,
+    }
+}
+
+fn repo_json(id: u64, full_name: &str, private: bool) -> Value {
+    json!({
+        "id": id,
+        "full_name": full_name,
+        "private": private,
+        "visibility": if private { "private" } else { "public" }
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_json(
+    id: u64,
+    repo_id: u64,
+    full_name: &str,
+    head_repo_id: u64,
+    sha: &str,
+    workflow_id: u64,
+    path: &str,
+    attempt: u64,
+    status: &str,
+    conclusion: Option<&str>,
+) -> Value {
+    json!({
+        "id": id,
+        "name": "CI",
+        "workflow_id": workflow_id,
+        "path": path,
+        "head_sha": sha,
+        "run_number": 18,
+        "run_attempt": attempt,
+        "event": "push",
+        "status": status,
+        "conclusion": conclusion,
+        "url": format!("{GITHUB_API_ORIGIN}/repos/{full_name}/actions/runs/{id}"),
+        "html_url": format!("https://github.com/{full_name}/actions/runs/{id}"),
+        "repository": { "id": repo_id, "full_name": full_name },
+        "head_repository": { "id": head_repo_id, "full_name": full_name }
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn job_json(
+    id: u64,
+    name: &str,
+    full_name: &str,
+    run_id: u64,
+    attempt: u64,
+    sha: &str,
+    status: &str,
+    conclusion: Option<&str>,
+    steps: Value,
+) -> Value {
+    json!({
+        "id": id,
+        "name": name,
+        "run_id": run_id,
+        "run_attempt": attempt,
+        "head_sha": sha,
+        "status": status,
+        "conclusion": conclusion,
+        "run_url": format!("{GITHUB_API_ORIGIN}/repos/{full_name}/actions/runs/{run_id}"),
+        "steps": steps
+    })
+}
+
+fn default_jobs_vec() -> Vec<Value> {
+    vec![
+        job_json(
+            165_009_150_260,
+            "oss-foundation",
+            REPO_NAME,
+            RUN_ID,
+            1,
+            SHA,
+            "completed",
+            Some("success"),
+            json!([
+                {"number": 1, "name": "Set up job", "status": "completed", "conclusion": "success"},
+                {"number": 3, "name": "Verify public foundation files", "status": "completed", "conclusion": "success"}
+            ]),
+        ),
+        job_json(
+            165_009_150_612,
+            "core-candidate",
+            REPO_NAME,
+            RUN_ID,
+            1,
+            SHA,
+            "completed",
+            Some("success"),
+            json!([
+                {"number": 1, "name": "Set up job", "status": "completed", "conclusion": "success"},
+                {"number": 4, "name": "Verify pinned toolchain and locked workspace", "status": "completed", "conclusion": "success"}
+            ]),
+        ),
+    ]
+}
+
+fn happy_transport_map() -> BTreeMap<String, Result<HttpResponse, CiError>> {
+    let run = run_json(
+        RUN_ID,
+        REPO_ID,
+        REPO_NAME,
+        REPO_ID,
+        SHA,
+        WORKFLOW_ID,
+        WORKFLOW_PATH,
+        1,
+        "completed",
+        Some("success"),
+    );
+    let mut m = BTreeMap::new();
+    m.insert(
+        format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}"),
+        json_ok(&repo_json(REPO_ID, REPO_NAME, false), None, "REQ-1"),
+    );
+    m.insert(
+        format!(
+            "{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs?head_sha={SHA}&per_page=100&page=1"
+        ),
+        json_ok(
+            &json!({"total_count": 1, "workflow_runs": [run.clone()]}),
+            None,
+            "REQ-2",
+        ),
+    );
+    m.insert(
+        format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs/{RUN_ID}"),
+        json_ok(&run, None, "REQ-3"),
+    );
+    m.insert(
+        format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs/{RUN_ID}/attempts/1"),
+        json_ok(&run, None, "REQ-4"),
+    );
+    m.insert(
+        format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs/{RUN_ID}/attempts/1/jobs?per_page=100&page=1"),
+        json_ok(&json!({"total_count": 2, "jobs": default_jobs_vec()}), None, "REQ-5"),
+    );
+    m
+}
+
+fn happy_bundle_json() -> Value {
+    let run = run_json(
+        RUN_ID,
+        REPO_ID,
+        REPO_NAME,
+        REPO_ID,
+        SHA,
+        WORKFLOW_ID,
+        WORKFLOW_PATH,
+        1,
+        "completed",
+        Some("success"),
+    );
+    json!({
+        "bundle_version": "0.1.0",
+        "source_declaration": "unauthenticated-exported-github-api-json",
+        "repository_response": repo_json(REPO_ID, REPO_NAME, false),
+        "runs_pages": [{"page": 1, "total_count": 1, "workflow_runs": [run.clone()]}],
+        "run_response": run.clone(),
+        "attempt_response": run,
+        "jobs_pages": [{"page": 1, "total_count": 2, "jobs": default_jobs_vec()}]
+    })
+}
+
+#[test]
+fn multi_page_live_observation_and_unauthenticated_import_distinction() {
+    let run_other_wf = run_json(
+        RUN_ID + 1,
+        REPO_ID,
+        REPO_NAME,
+        REPO_ID,
+        SHA,
+        WORKFLOW_ID + 1,
+        ".github/workflows/other.yml",
+        1,
+        "completed",
+        Some("success"),
+    );
+    let run_target = run_json(
+        RUN_ID,
+        REPO_ID,
+        REPO_NAME,
+        REPO_ID,
+        SHA,
+        WORKFLOW_ID,
+        WORKFLOW_PATH,
+        1,
+        "completed",
+        Some("success"),
+    );
+    let jobs = default_jobs_vec();
+    let skipped_optional_job = job_json(
+        165_009_150_999,
+        "optional-nightly",
+        REPO_NAME,
+        RUN_ID,
+        1,
+        SHA,
+        "completed",
+        Some("skipped"),
+        json!([]),
+    );
+
+    let runs_page2_url = format!(
+        "{GITHUB_API_ORIGIN}/repositories/{REPO_ID}/actions/runs?head_sha={SHA}&per_page=100&page=2"
+    );
+    let jobs_page2_url = format!(
+        "{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs/{RUN_ID}/attempts/1/jobs?per_page=100&page=2"
+    );
+
+    let mut m = BTreeMap::new();
+    m.insert(
+        format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}"),
+        json_ok(&repo_json(REPO_ID, REPO_NAME, false), None, "REQ-1"),
+    );
+    m.insert(
+        format!(
+            "{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs?head_sha={SHA}&per_page=100&page=1"
+        ),
+        json_ok(
+            &json!({"total_count": 2, "workflow_runs": [run_other_wf.clone()]}),
+            Some(&format!(
+                "<{runs_page2_url}>; rel=\"next\", <{runs_page2_url}>; rel=\"last\""
+            )),
+            "REQ-2A",
+        ),
+    );
+    m.insert(
+        runs_page2_url,
+        json_ok(
+            &json!({"total_count": 2, "workflow_runs": [run_target.clone()]}),
+            None,
+            "REQ-2B",
+        ),
+    );
+    m.insert(
+        format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs/{RUN_ID}"),
+        json_ok(&run_target, None, "REQ-3"),
+    );
+    m.insert(
+        format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs/{RUN_ID}/attempts/1"),
+        json_ok(&run_target, None, "REQ-4"),
+    );
+    m.insert(
+        format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs/{RUN_ID}/attempts/1/jobs?per_page=100&page=1"),
+        json_ok(
+            &json!({"total_count": 3, "jobs": [jobs[0].clone()]}),
+            Some(&format!("<{jobs_page2_url}>; rel=\"next\"")),
+            "REQ-5A",
+        ),
+    );
+    m.insert(
+        jobs_page2_url,
+        json_ok(
+            &json!({"total_count": 3, "jobs": [jobs[1].clone(), skipped_optional_job.clone()]}),
+            None,
+            "REQ-5B",
+        ),
+    );
+
+    let live = observe_github_ci(
+        &MockTransport::new(m),
+        &base_request(),
+        &CiEvidenceLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        live.evidence_origin,
+        EvidenceOrigin::GithubApiLiveObservation
+    );
+    assert_eq!(
+        live.transport_trust,
+        TransportTrust::DirectHttpsOfficialGithubApi
+    );
+    assert_eq!(live.status, CiEvidenceStatus::ObservedCiPass);
+    assert_eq!(
+        live.api_observation_proof,
+        ApiObservationProof::ObservedFromGithubApi
+    );
+    assert_eq!(live.authority, EvidenceAuthority::CiObservationOnly);
+    assert_eq!(live.core_verdict_impact, "NONE");
+    assert_eq!(live.software_correctness_claim, "NONE");
+    assert_eq!(live.runs_pagination.pages_fetched, 2);
+    assert_eq!(live.runs_pagination.observed_item_count, 2);
+    assert_eq!(live.jobs_pagination.pages_fetched, 2);
+    assert_eq!(live.jobs_pagination.observed_item_count, 3);
+    assert_eq!(live.skipped_non_required_jobs, 1);
+    assert!(live.imported_bundle_sha256.is_none());
+    let live_str = serde_json::to_string(&live).unwrap();
+    let v_live = verify_ci_evidence_str(&live_str).unwrap();
+    assert_eq!(v_live.origin, EvidenceOrigin::GithubApiLiveObservation);
+    assert_eq!(v_live.status, CiEvidenceStatus::ObservedCiPass);
+
+    // Same data as unauthenticated imported JSON MUST stay UNVERIFIED.
+    let bundle = json!({
+        "bundle_version": "0.1.0",
+        "source_declaration": "unauthenticated-exported-github-api-json",
+        "repository_response": repo_json(REPO_ID, REPO_NAME, false),
+        "runs_pages": [
+            {"page": 1, "total_count": 2, "workflow_runs": [run_other_wf]},
+            {"page": 2, "total_count": 2, "workflow_runs": [run_target.clone()]}
+        ],
+        "run_response": run_target.clone(),
+        "attempt_response": run_target,
+        "jobs_pages": [
+            {"page": 1, "total_count": 3, "jobs": [jobs[0].clone()]},
+            {"page": 2, "total_count": 3, "jobs": [jobs[1].clone(), skipped_optional_job]}
+        ]
+    });
+    let imported = import_github_ci_bundle(
+        &bundle.to_string(),
+        &base_request(),
+        &CiEvidenceLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        imported.evidence_origin,
+        EvidenceOrigin::ImportedUnauthenticatedJson
+    );
+    assert_eq!(
+        imported.transport_trust,
+        TransportTrust::UnauthenticatedLocalJson
+    );
+    assert_eq!(imported.status, CiEvidenceStatus::Unverified);
+    assert_eq!(
+        imported.api_observation_proof,
+        ApiObservationProof::Unverified
+    );
+    assert_eq!(
+        imported.authority,
+        EvidenceAuthority::UnauthenticatedImportOnly
+    );
+    assert_eq!(imported.auth_mode, AuthMode::NoneLocalImport);
+    assert!(imported.imported_bundle_sha256.is_some());
+    assert!(imported.api_request_ids.is_empty());
+    let imported_str = serde_json::to_string(&imported).unwrap();
+    let v_imp = verify_ci_evidence_str(&imported_str).unwrap();
+    assert_eq!(v_imp.origin, EvidenceOrigin::ImportedUnauthenticatedJson);
+    assert_eq!(v_imp.status, CiEvidenceStatus::Unverified);
+}
+
+#[test]
+fn rejects_stale_or_wrong_sha() {
+    // 1. No runs for requested SHA.
+    let mut m = happy_transport_map();
+    m.insert(
+        format!(
+            "{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs?head_sha={SHA}&per_page=100&page=1"
+        ),
+        json_ok(
+            &json!({"total_count": 0, "workflow_runs": []}),
+            None,
+            "REQ-2",
+        ),
+    );
+    assert_eq!(
+        observe_github_ci(
+            &MockTransport::new(m),
+            &base_request(),
+            &CiEvidenceLimits::default()
+        ),
+        Err(CiError::NoMatchingRun)
+    );
+
+    // 2. Runs list contains older SHA.
+    let mut m = happy_transport_map();
+    let stale_run = run_json(
+        RUN_ID,
+        REPO_ID,
+        REPO_NAME,
+        REPO_ID,
+        OTHER_SHA,
+        WORKFLOW_ID,
+        WORKFLOW_PATH,
+        1,
+        "completed",
+        Some("success"),
+    );
+    m.insert(
+        format!(
+            "{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs?head_sha={SHA}&per_page=100&page=1"
+        ),
+        json_ok(
+            &json!({"total_count": 1, "workflow_runs": [stale_run]}),
+            None,
+            "REQ-2",
+        ),
+    );
+    assert_eq!(
+        observe_github_ci(
+            &MockTransport::new(m),
+            &base_request(),
+            &CiEvidenceLimits::default()
+        ),
+        Err(CiError::CommitMismatch)
+    );
+
+    // 3. Job carries stale SHA while run claims current SHA.
+    let mut m = happy_transport_map();
+    let mut jobs = default_jobs_vec();
+    jobs[0]["head_sha"] = json!(OTHER_SHA);
+    m.insert(
+        format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs/{RUN_ID}/attempts/1/jobs?per_page=100&page=1"),
+        json_ok(&json!({"total_count": 2, "jobs": jobs}), None, "REQ-5"),
+    );
+    assert_eq!(
+        observe_github_ci(
+            &MockTransport::new(m),
+            &base_request(),
+            &CiEvidenceLimits::default()
+        ),
+        Err(CiError::CommitMismatch)
+    );
+}
+
+#[test]
+fn rejects_different_repository_and_fork_spoofing() {
+    // 1. Expected repo ID mismatch.
+    let mut req = base_request();
+    req.expected_repo_id = Some(9_999_999);
+    assert_eq!(
+        observe_github_ci(
+            &MockTransport::new(happy_transport_map()),
+            &req,
+            &CiEvidenceLimits::default()
+        ),
+        Err(CiError::RepositoryMismatch)
+    );
+
+    // 2. Run belongs to different repository ID.
+    let mut m = happy_transport_map();
+    let foreign_run = run_json(
+        RUN_ID,
+        777,
+        "attacker/other-repo",
+        777,
+        SHA,
+        WORKFLOW_ID,
+        WORKFLOW_PATH,
+        1,
+        "completed",
+        Some("success"),
+    );
+    m.insert(
+        format!(
+            "{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs?head_sha={SHA}&per_page=100&page=1"
+        ),
+        json_ok(
+            &json!({"total_count": 1, "workflow_runs": [foreign_run]}),
+            None,
+            "REQ-2",
+        ),
+    );
+    assert_eq!(
+        observe_github_ci(
+            &MockTransport::new(m),
+            &base_request(),
+            &CiEvidenceLimits::default()
+        ),
+        Err(CiError::RepositoryMismatch)
+    );
+
+    // 3. Fork head_repository ID differs from target repo ID.
+    let mut m = happy_transport_map();
+    let fork_run = run_json(
+        RUN_ID,
+        REPO_ID,
+        REPO_NAME,
+        888_888,
+        SHA,
+        WORKFLOW_ID,
+        WORKFLOW_PATH,
+        1,
+        "completed",
+        Some("success"),
+    );
+    m.insert(
+        format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs/{RUN_ID}"),
+        json_ok(&fork_run, None, "REQ-3"),
+    );
+    assert_eq!(
+        observe_github_ci(
+            &MockTransport::new(m),
+            &base_request(),
+            &CiEvidenceLimits::default()
+        ),
+        Err(CiError::RepositoryMismatch)
+    );
+
+    // 4. Spliced job run_url from another repository.
+    let mut m = happy_transport_map();
+    let mut jobs = default_jobs_vec();
+    jobs[0]["run_url"] = json!(format!(
+        "{GITHUB_API_ORIGIN}/repos/other/repo/actions/runs/{RUN_ID}"
+    ));
+    m.insert(
+        format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs/{RUN_ID}/attempts/1/jobs?per_page=100&page=1"),
+        json_ok(&json!({"total_count": 2, "jobs": jobs}), None, "REQ-5"),
+    );
+    assert_eq!(
+        observe_github_ci(
+            &MockTransport::new(m),
+            &base_request(),
+            &CiEvidenceLimits::default()
+        ),
+        Err(CiError::RepositoryMismatch)
+    );
+}
+
+#[test]
+fn handles_reruns_and_rejects_stale_or_mixed_attempts() {
+    let run_att2 = run_json(
+        RUN_ID,
+        REPO_ID,
+        REPO_NAME,
+        REPO_ID,
+        SHA,
+        WORKFLOW_ID,
+        WORKFLOW_PATH,
+        2,
+        "completed",
+        Some("success"),
+    );
+    let mut jobs_att2 = default_jobs_vec();
+    for j in &mut jobs_att2 {
+        j["run_attempt"] = json!(2);
+    }
+
+    let build_att2_map = |jobs: Vec<Value>| {
+        let mut m = BTreeMap::new();
+        m.insert(
+            format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}"),
+            json_ok(&repo_json(REPO_ID, REPO_NAME, false), None, "R1"),
+        );
+        m.insert(
+            format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs?head_sha={SHA}&per_page=100&page=1"),
+            json_ok(&json!({"total_count": 1, "workflow_runs": [run_att2.clone()]}), None, "R2"),
+        );
+        m.insert(
+            format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs/{RUN_ID}"),
+            json_ok(&run_att2, None, "R3"),
+        );
+        m.insert(
+            format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs/{RUN_ID}/attempts/2"),
+            json_ok(&run_att2, None, "R4"),
+        );
+        m.insert(
+            format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs/{RUN_ID}/attempts/2/jobs?per_page=100&page=1"),
+            json_ok(&json!({"total_count": 2, "jobs": jobs}), None, "R5"),
+        );
+        m
+    };
+
+    // 1. Stale attempt 1 requested while latest attempt is 2 -> REJECTED.
+    let mut req_stale = base_request();
+    req_stale.expected_attempt = Some(1);
+    assert_eq!(
+        observe_github_ci(
+            &MockTransport::new(build_att2_map(jobs_att2.clone())),
+            &req_stale,
+            &CiEvidenceLimits::default()
+        ),
+        Err(CiError::AttemptMismatch)
+    );
+
+    // 2. Latest clean rerun attempt 2 -> OBSERVED_CI_PASS with is_rerun = true.
+    let mut req_att2 = base_request();
+    req_att2.expected_attempt = Some(2);
+    let rec = observe_github_ci(
+        &MockTransport::new(build_att2_map(jobs_att2.clone())),
+        &req_att2,
+        &CiEvidenceLimits::default(),
+    )
+    .unwrap();
+    assert!(rec.is_rerun);
+    assert_eq!(rec.run_attempt, 2);
+    assert_eq!(rec.latest_run_attempt, 2);
+
+    // 3. Mixed attempt (job from attempt 1 inside attempt 2 response) -> REJECTED.
+    let mut mixed_jobs = jobs_att2;
+    mixed_jobs[1]["run_attempt"] = json!(1);
+    assert_eq!(
+        observe_github_ci(
+            &MockTransport::new(build_att2_map(mixed_jobs)),
+            &req_att2,
+            &CiEvidenceLimits::default()
+        ),
+        Err(CiError::AttemptMismatch)
+    );
+
+    // 4. Downgrade tamper in imported bundle: runs_pages says attempt 2, run_response downgraded to 1.
+    let mut bundle = happy_bundle_json();
+    bundle["runs_pages"][0]["workflow_runs"][0]["run_attempt"] = json!(2);
+    assert_eq!(
+        import_github_ci_bundle(
+            &bundle.to_string(),
+            &base_request(),
+            &CiEvidenceLimits::default()
+        ),
+        Err(CiError::AttemptMismatch)
+    );
+}
+
+#[test]
+fn rejects_skipped_cancelled_pending_and_failed_at_run_job_and_step_levels() {
+    // Run-level adverse & pending states.
+    for (status, conclusion, expected) in [
+        (
+            "completed",
+            Some("skipped"),
+            CiError::AdverseOutcome(AdverseReason::Skipped),
+        ),
+        (
+            "completed",
+            Some("cancelled"),
+            CiError::AdverseOutcome(AdverseReason::Cancelled),
+        ),
+        (
+            "completed",
+            Some("failure"),
+            CiError::AdverseOutcome(AdverseReason::Failed),
+        ),
+        (
+            "completed",
+            Some("timed_out"),
+            CiError::AdverseOutcome(AdverseReason::TimedOut),
+        ),
+        (
+            "completed",
+            Some("neutral"),
+            CiError::AdverseOutcome(AdverseReason::Neutral),
+        ),
+        (
+            "completed",
+            Some("startup_failure"),
+            CiError::AdverseOutcome(AdverseReason::StartupFailure),
+        ),
+        ("in_progress", None, CiError::PendingOrIncomplete),
+        ("queued", None, CiError::PendingOrIncomplete),
+        ("waiting", None, CiError::PendingOrIncomplete),
+    ] {
+        let mut bundle = happy_bundle_json();
+        for key in ["run_response", "attempt_response"] {
+            bundle[key]["status"] = json!(status);
+            bundle[key]["conclusion"] = json!(conclusion);
+        }
+        bundle["runs_pages"][0]["workflow_runs"][0]["status"] = json!(status);
+        bundle["runs_pages"][0]["workflow_runs"][0]["conclusion"] = json!(conclusion);
+        assert_eq!(
+            import_github_ci_bundle(
+                &bundle.to_string(),
+                &base_request(),
+                &CiEvidenceLimits::default()
+            ),
+            Err(expected),
+            "run status={status} conclusion={conclusion:?}"
+        );
+    }
+
+    // Required job-level adverse & pending states (even if run conclusion was forged to "success").
+    for (status, conclusion, expected) in [
+        (
+            "completed",
+            Some("skipped"),
+            CiError::AdverseOutcome(AdverseReason::Skipped),
+        ),
+        (
+            "completed",
+            Some("cancelled"),
+            CiError::AdverseOutcome(AdverseReason::Cancelled),
+        ),
+        (
+            "completed",
+            Some("failure"),
+            CiError::AdverseOutcome(AdverseReason::Failed),
+        ),
+        ("in_progress", None, CiError::PendingOrIncomplete),
+    ] {
+        let mut bundle = happy_bundle_json();
+        bundle["jobs_pages"][0]["jobs"][1]["status"] = json!(status);
+        bundle["jobs_pages"][0]["jobs"][1]["conclusion"] = json!(conclusion);
+        assert_eq!(
+            import_github_ci_bundle(
+                &bundle.to_string(),
+                &base_request(),
+                &CiEvidenceLimits::default()
+            ),
+            Err(expected),
+            "job status={status} conclusion={conclusion:?}"
+        );
+    }
+
+    // Required step-level adverse & pending states.
+    for (status, conclusion, expected) in [
+        (
+            "completed",
+            Some("skipped"),
+            CiError::AdverseOutcome(AdverseReason::Skipped),
+        ),
+        (
+            "completed",
+            Some("cancelled"),
+            CiError::AdverseOutcome(AdverseReason::Cancelled),
+        ),
+        (
+            "completed",
+            Some("failure"),
+            CiError::AdverseOutcome(AdverseReason::Failed),
+        ),
+        ("in_progress", None, CiError::PendingOrIncomplete),
+    ] {
+        let mut bundle = happy_bundle_json();
+        bundle["jobs_pages"][0]["jobs"][1]["steps"][1]["status"] = json!(status);
+        bundle["jobs_pages"][0]["jobs"][1]["steps"][1]["conclusion"] = json!(conclusion);
+        assert_eq!(
+            import_github_ci_bundle(
+                &bundle.to_string(),
+                &base_request(),
+                &CiEvidenceLimits::default()
+            ),
+            Err(expected),
+            "step status={status} conclusion={conclusion:?}"
+        );
+    }
+
+    // Non-required job failed/cancelled/pending while run forged as success -> REJECTED.
+    for (status, conclusion, expected) in [
+        (
+            "completed",
+            Some("failure"),
+            CiError::AdverseOutcome(AdverseReason::Failed),
+        ),
+        (
+            "completed",
+            Some("cancelled"),
+            CiError::AdverseOutcome(AdverseReason::Cancelled),
+        ),
+        ("queued", None, CiError::PendingOrIncomplete),
+    ] {
+        let mut bundle = happy_bundle_json();
+        let extra = job_json(
+            165_009_159_999,
+            "unlisted-job",
+            REPO_NAME,
+            RUN_ID,
+            1,
+            SHA,
+            status,
+            conclusion,
+            json!([]),
+        );
+        bundle["jobs_pages"][0]["total_count"] = json!(3);
+        bundle["jobs_pages"][0]["jobs"]
+            .as_array_mut()
+            .unwrap()
+            .push(extra);
+        assert_eq!(
+            import_github_ci_bundle(
+                &bundle.to_string(),
+                &base_request(),
+                &CiEvidenceLimits::default()
+            ),
+            Err(expected)
+        );
+    }
+}
+
+#[test]
+fn rejects_missing_data_duplicates_and_ambiguous_runs() {
+    // 1. Missing required job.
+    let mut bundle = happy_bundle_json();
+    bundle["jobs_pages"][0]["jobs"]
+        .as_array_mut()
+        .unwrap()
+        .pop();
+    bundle["jobs_pages"][0]["total_count"] = json!(1);
+    assert_eq!(
+        import_github_ci_bundle(
+            &bundle.to_string(),
+            &base_request(),
+            &CiEvidenceLimits::default()
+        ),
+        Err(CiError::AdverseOutcome(AdverseReason::MissingRequiredJob))
+    );
+
+    // 2. Missing required step.
+    let mut bundle = happy_bundle_json();
+    bundle["jobs_pages"][0]["jobs"][1]["steps"]
+        .as_array_mut()
+        .unwrap()
+        .pop();
+    assert_eq!(
+        import_github_ci_bundle(
+            &bundle.to_string(),
+            &base_request(),
+            &CiEvidenceLimits::default()
+        ),
+        Err(CiError::AdverseOutcome(AdverseReason::MissingRequiredStep))
+    );
+
+    // 3. Duplicate job ID.
+    let mut bundle = happy_bundle_json();
+    let dup = bundle["jobs_pages"][0]["jobs"][0].clone();
+    bundle["jobs_pages"][0]["jobs"]
+        .as_array_mut()
+        .unwrap()
+        .push(dup);
+    bundle["jobs_pages"][0]["total_count"] = json!(3);
+    assert_eq!(
+        import_github_ci_bundle(
+            &bundle.to_string(),
+            &base_request(),
+            &CiEvidenceLimits::default()
+        ),
+        Err(CiError::DuplicateEvidence)
+    );
+
+    // 4. Duplicate required job name with different job ID.
+    let mut bundle = happy_bundle_json();
+    let mut dup_name = bundle["jobs_pages"][0]["jobs"][0].clone();
+    dup_name["id"] = json!(999_999_999);
+    bundle["jobs_pages"][0]["jobs"]
+        .as_array_mut()
+        .unwrap()
+        .push(dup_name);
+    bundle["jobs_pages"][0]["total_count"] = json!(3);
+    assert_eq!(
+        import_github_ci_bundle(
+            &bundle.to_string(),
+            &base_request(),
+            &CiEvidenceLimits::default()
+        ),
+        Err(CiError::DuplicateEvidence)
+    );
+
+    // 5. Duplicate step number.
+    let mut bundle = happy_bundle_json();
+    let dup_step = bundle["jobs_pages"][0]["jobs"][1]["steps"][1].clone();
+    bundle["jobs_pages"][0]["jobs"][1]["steps"]
+        .as_array_mut()
+        .unwrap()
+        .push(dup_step);
+    assert_eq!(
+        import_github_ci_bundle(
+            &bundle.to_string(),
+            &base_request(),
+            &CiEvidenceLimits::default()
+        ),
+        Err(CiError::DuplicateEvidence)
+    );
+
+    // 6. Duplicate required step name with distinct step number.
+    let mut bundle = happy_bundle_json();
+    let mut dup_step = bundle["jobs_pages"][0]["jobs"][1]["steps"][1].clone();
+    dup_step["number"] = json!(99);
+    bundle["jobs_pages"][0]["jobs"][1]["steps"]
+        .as_array_mut()
+        .unwrap()
+        .push(dup_step);
+    assert_eq!(
+        import_github_ci_bundle(
+            &bundle.to_string(),
+            &base_request(),
+            &CiEvidenceLimits::default()
+        ),
+        Err(CiError::DuplicateEvidence)
+    );
+
+    // 7. Duplicate JSON keys rejected by strict JSON parser.
+    let raw = happy_bundle_json().to_string().replacen(
+        r#""bundle_version":"0.1.0""#,
+        r#""bundle_version":"0.1.0","bundle_version":"0.1.0""#,
+        1,
+    );
+    assert_eq!(
+        import_github_ci_bundle(&raw, &base_request(), &CiEvidenceLimits::default()),
+        Err(CiError::InvalidPayload)
+    );
+
+    // 8. Ambiguous multiple runs for same SHA+workflow when --run-id omitted.
+    let mut bundle = happy_bundle_json();
+    let second_run = run_json(
+        RUN_ID + 5,
+        REPO_ID,
+        REPO_NAME,
+        REPO_ID,
+        SHA,
+        WORKFLOW_ID,
+        WORKFLOW_PATH,
+        1,
+        "completed",
+        Some("failure"),
+    );
+    bundle["runs_pages"][0]["total_count"] = json!(2);
+    bundle["runs_pages"][0]["workflow_runs"]
+        .as_array_mut()
+        .unwrap()
+        .push(second_run);
+    let mut req_no_run_id = base_request();
+    req_no_run_id.expected_run_id = None;
+    assert_eq!(
+        import_github_ci_bundle(
+            &bundle.to_string(),
+            &req_no_run_id,
+            &CiEvidenceLimits::default()
+        ),
+        Err(CiError::AmbiguousRuns)
+    );
+
+    // 9. Truncated pagination (total_count > observed items).
+    let mut bundle = happy_bundle_json();
+    bundle["jobs_pages"][0]["total_count"] = json!(3);
+    assert_eq!(
+        import_github_ci_bundle(
+            &bundle.to_string(),
+            &base_request(),
+            &CiEvidenceLimits::default()
+        ),
+        Err(CiError::PaginationError)
+    );
+}
+
+#[test]
+fn rejects_pagination_attacks_and_api_failures() {
+    // Link header parser & origin/path/monotonic checks.
+    assert_eq!(
+        parse_next_link(Some("<https://api.github.com/a?page=2>; rel=\"next\", <https://api.github.com/a?page=3>; rel=\"next\"")),
+        Err(CiError::PaginationError)
+    );
+    assert_eq!(
+        parse_next_link(Some("not-a-link")),
+        Err(CiError::PaginationError)
+    );
+
+    assert_eq!(
+        validate_next_page_url(
+            "https://evil.example/repos/itswork-app/vorhem-assurance-core/actions/runs?head_sha=b3d774ce0869f7b9741dc798c8962f58aa439fe5&page=2",
+            REPO_NAME,
+            REPO_ID,
+            "/actions/runs",
+            2,
+            Some(SHA)
+        ),
+        Err(CiError::PaginationError)
+    );
+    assert_eq!(
+        validate_next_page_url(
+            &format!("{GITHUB_API_ORIGIN}/repos/other/repo/actions/runs?head_sha={SHA}&page=2"),
+            REPO_NAME,
+            REPO_ID,
+            "/actions/runs",
+            2,
+            Some(SHA)
+        ),
+        Err(CiError::PaginationError)
+    );
+    assert_eq!(
+        validate_next_page_url(
+            &format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs?head_sha={SHA}&page=1"),
+            REPO_NAME,
+            REPO_ID,
+            "/actions/runs",
+            2,
+            Some(SHA)
+        ),
+        Err(CiError::PaginationError)
+    );
+
+    // Changing total_count across pages -> PaginationError.
+    let jobs = default_jobs_vec();
+    let page2_url = format!(
+        "{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs/{RUN_ID}/attempts/1/jobs?per_page=100&page=2"
+    );
+    let mut m = happy_transport_map();
+    m.insert(
+        format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs/{RUN_ID}/attempts/1/jobs?per_page=100&page=1"),
+        json_ok(
+            &json!({"total_count": 2, "jobs": [jobs[0].clone()]}),
+            Some(&format!("<{page2_url}>; rel=\"next\"")),
+            "P1",
+        ),
+    );
+    m.insert(
+        page2_url,
+        json_ok(
+            &json!({"total_count": 3, "jobs": [jobs[1].clone()]}),
+            None,
+            "P2",
+        ),
+    );
+    assert_eq!(
+        observe_github_ci(
+            &MockTransport::new(m),
+            &base_request(),
+            &CiEvidenceLimits::default()
+        ),
+        Err(CiError::PaginationError)
+    );
+
+    // API failure modes: 500, 429, 403 rate limit, 403 forbidden, 404, 302 redirect, HTML content-type, timeout.
+    for (status, extra_hdrs, expected) in [
+        (500, vec![], CiError::ApiTransportFailed),
+        (503, vec![], CiError::ApiTransportFailed),
+        (429, vec![], CiError::ApiRateLimited),
+        (
+            403,
+            vec![("x-ratelimit-remaining", "0")],
+            CiError::ApiRateLimited,
+        ),
+        (403, vec![], CiError::ApiForbiddenOrUnauthorized),
+        (404, vec![], CiError::ApiNotFound),
+        (
+            302,
+            vec![("location", "https://evil.example")],
+            CiError::ApiRedirectDenied,
+        ),
+    ] {
+        let mut m = happy_transport_map();
+        let mut headers = BTreeMap::new();
+        headers.insert("content-type".into(), "application/json".into());
+        for (k, v) in extra_hdrs {
+            headers.insert(k.into(), v.into());
+        }
+        m.insert(
+            format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}"),
+            Ok(HttpResponse {
+                status,
+                headers,
+                body: b"{}".to_vec(),
+            }),
+        );
+        assert_eq!(
+            observe_github_ci(
+                &MockTransport::new(m),
+                &base_request(),
+                &CiEvidenceLimits::default()
+            ),
+            Err(expected),
+            "HTTP {status}"
+        );
+    }
+
+    // Non-JSON Content-Type rejected.
+    let mut m = happy_transport_map();
+    let mut headers = BTreeMap::new();
+    headers.insert("content-type".into(), "text/html".into());
+    m.insert(
+        format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}"),
+        Ok(HttpResponse {
+            status: 200,
+            headers,
+            body: b"<html></html>".to_vec(),
+        }),
+    );
+    assert_eq!(
+        observe_github_ci(
+            &MockTransport::new(m),
+            &base_request(),
+            &CiEvidenceLimits::default()
+        ),
+        Err(CiError::ApiProtocolViolation)
+    );
+
+    // HTTP parser handles 100 Continue + rejects malformed header lines.
+    let parsed = parse_http_response(
+        b"HTTP/1.1 100 Continue\r\n\r\nHTTP/2 200 \r\nContent-Type: application/json\r\n\r\n{\"ok\":true}",
+    )
+    .unwrap();
+    assert_eq!(parsed.status, 200);
+    assert_eq!(parsed.body, b"{\"ok\":true}");
+    assert_eq!(
+        parse_http_response(b"NOT_HTTP 200\r\n\r\n{}"),
+        Err(CiError::ApiProtocolViolation)
+    );
+}
+
+#[test]
+fn enforces_private_repo_gate_token_hygiene_and_evidence_tamper_detection() {
+    // 1. Private repo denied unless allow_private = true.
+    let mut m = happy_transport_map();
+    m.insert(
+        format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}"),
+        json_ok(&repo_json(REPO_ID, REPO_NAME, true), None, "REQ-1"),
+    );
+    assert_eq!(
+        observe_github_ci(
+            &MockTransport::new(m.clone()),
+            &base_request(),
+            &CiEvidenceLimits::default()
+        ),
+        Err(CiError::PrivateAccessDenied)
+    );
+
+    // 2. Private repo allowed when explicitly authorized, AND secret token never leaks into JSON.
+    let mut req = base_request();
+    req.allow_private = true;
+    let fake_secret = "ghp_SyntheticTestTokenNeverLeaked123456";
+    let rec = observe_github_ci(
+        &MockTransport::new(m).with_secret(fake_secret),
+        &req,
+        &CiEvidenceLimits::default(),
+    )
+    .unwrap();
+    assert!(rec.repository_private);
+    assert_eq!(rec.auth_mode, AuthMode::AuthorizedTokenEnvRedacted);
+    assert!(rec.token_redacted);
+    let json_text = serde_json::to_string(&rec).unwrap();
+    assert!(!json_text.contains(fake_secret));
+
+    // 3. Defensive token-leak check trips if a hostile header echoes the secret token.
+    let mut m_leak = happy_transport_map();
+    m_leak.insert(
+        format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}"),
+        json_ok(&repo_json(REPO_ID, REPO_NAME, false), None, fake_secret),
+    );
+    assert_eq!(
+        observe_github_ci(
+            &MockTransport::new(m_leak).with_secret(fake_secret),
+            &base_request(),
+            &CiEvidenceLimits::default(),
+        ),
+        Err(CiError::SecretLeakPrevented)
+    );
+
+    // 4. Token & env-var validation rejects header/config injection characters.
+    assert!(!is_valid_env_var_name(""));
+    assert!(!is_valid_env_var_name("1BAD"));
+    assert!(!is_valid_env_var_name("BAD-NAME"));
+    assert!(is_valid_env_var_name("GH_CI_READONLY_TOKEN"));
+    assert!(!is_safe_bearer_token("abc\ndef"));
+    assert!(!is_safe_bearer_token("abc\"def"));
+    assert!(!is_safe_bearer_token("abc\\def"));
+    assert!(!is_safe_bearer_token(""));
+    assert!(CurlTransport::with_token_for_test(
+        "bad\r\ntoken".into(),
+        &CiEvidenceLimits::default()
+    )
+    .is_err());
+
+    // 5. Evidence tamper detection rejects forged origin/status combinations even if rehashed!
+    let imported = import_github_ci_bundle(
+        &happy_bundle_json().to_string(),
+        &base_request(),
+        &CiEvidenceLimits::default(),
+    )
+    .unwrap();
+    let mut forged: CiEvidenceRecord = imported.clone();
+    forged.status = CiEvidenceStatus::ObservedCiPass;
+    forged.evidence_digest = vorhem_ci_github::model::compute_evidence_digest(&forged).unwrap();
+    assert_eq!(
+        verify_ci_evidence_str(&serde_json::to_string(&forged).unwrap()),
+        Err(CiError::EvidenceIntegrityError)
+    );
+
+    let mut stripped_non_claims: CiEvidenceRecord = rec.clone();
+    stripped_non_claims.non_claims.clear();
+    stripped_non_claims.evidence_digest =
+        vorhem_ci_github::model::compute_evidence_digest(&stripped_non_claims).unwrap();
+    assert_eq!(
+        verify_ci_evidence_str(&serde_json::to_string(&stripped_non_claims).unwrap()),
+        Err(CiError::EvidenceIntegrityError)
+    );
+
+    let mut altered_digest = serde_json::to_value(&rec).unwrap();
+    altered_digest["run_number"] = json!(999);
+    assert_eq!(
+        verify_ci_evidence_str(&altered_digest.to_string()),
+        Err(CiError::EvidenceIntegrityError)
+    );
+}
+
+#[test]
+fn live_curl_transport_rejects_non_official_urls_before_spawning() {
+    let limits = CiEvidenceLimits::default();
+    let transport = CurlTransport::public_unauthenticated(&limits);
+    let deadline = Instant::now() + std::time::Duration::from_secs(5);
+    for bad_url in [
+        "http://api.github.com/repos/itswork-app/vorhem-assurance-core",
+        "https://evil.example/repos/itswork-app/vorhem-assurance-core",
+        "https://api.github.com@evil.example/repos/itswork-app/vorhem-assurance-core",
+        "https://api.github.com/repos/itswork-app/vorhem-assurance-core/../other",
+        "https://api.github.com/repos/itswork-app/vorhem-assurance-core#frag",
+        "https://api.github.com/repos/itswork-app/vorhem-assurance-core\"injected",
+    ] {
+        assert_eq!(
+            transport.get(bad_url, 1024, deadline),
+            Err(CiError::ApiProtocolViolation),
+            "expected protocol violation for {bad_url}"
+        );
+    }
+}

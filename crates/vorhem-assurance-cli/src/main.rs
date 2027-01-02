@@ -15,9 +15,13 @@ use vorhem_assurance_core::{
     source_verify::{verify_source_report, SourceVerificationError},
     validate_report_str,
 };
+use vorhem_ci_github::{
+    import_github_ci_bundle, observe_github_ci, verify_ci_evidence_str, CiEvidenceLimits,
+    CiEvidenceRequest, CurlTransport, EvidenceOrigin, RequiredStepSpec,
+};
 
 const MAX_REPORT_BYTES: u64 = 16 * 1024 * 1024;
-const USAGE: &str = "Vorhem Assurance Core (offline candidate)\n\nUsage:\n  vorhem-assurance version\n  vorhem-assurance scan --repo PATH --commit SHA --repository OWNER/REPO [--format json|markdown]\n  vorhem-assurance verify-report --report FILE\n  vorhem-assurance verify-source --repo PATH --report FILE\n  vorhem-assurance import-zizmor --repo PATH --commit SHA --report FILE [--provenance FILE]\n\nScan reads a local Git repository at a complete immutable SHA and writes a report to stdout.\nVerify-report checks structure and integrity; verify-source also compares evidence to a local commit. Neither proves rule truth.\nImport-zizmor writes separate advisory evidence; admitted records always exit 3 (UNVERIFIED).\nExit codes: 0 no adverse scan results / valid report; 1 adverse completed scan;\n            2 usage or I/O error; 3 incomplete or limited scan/source check; 4 invalid report/source mismatch.\n";
+const USAGE: &str = "Vorhem Assurance Core (offline candidate)\n\nUsage:\n  vorhem-assurance version\n  vorhem-assurance scan --repo PATH --commit SHA --repository OWNER/REPO [--format json|markdown]\n  vorhem-assurance verify-report --report FILE\n  vorhem-assurance verify-source --repo PATH --report FILE\n  vorhem-assurance import-zizmor --repo PATH --commit SHA --report FILE [--provenance FILE]\n  vorhem-assurance observe-github-ci --repository OWNER/REPO [--repo-id ID] --commit SHA1 --workflow PATH [--workflow-id ID] [--run-id ID] [--attempt N] --require-job NAME [--require-step JOB::STEP] [--allow-private] [--token-env VAR]\n  vorhem-assurance import-github-ci --bundle FILE --repository OWNER/REPO [--repo-id ID] --commit SHA1 --workflow PATH [--workflow-id ID] [--run-id ID] [--attempt N] --require-job NAME [--require-step JOB::STEP] [--allow-private]\n  vorhem-assurance verify-ci-evidence --evidence FILE\n\nScan reads a local Git repository at a complete immutable SHA and writes a report to stdout.\nVerify-report checks structure and integrity; verify-source also compares evidence to a local commit. Neither proves rule truth.\nImport-zizmor writes separate advisory evidence; admitted records always exit 3 (UNVERIFIED).\nObserve-github-ci reads official GitHub Actions REST API directly (separate from Core verdicts; green CI is not whole-software correctness).\nImport-github-ci validates unauthenticated local JSON bundles and always exits 3 (UNVERIFIED) when matching.\nExit codes: 0 no adverse scan results / valid report / live observed CI pass; 1 adverse completed scan or adverse CI outcome;\n            2 usage or I/O error; 3 incomplete, pending, API error, or unverified import; 4 invalid/tampered/mismatched evidence.\n";
 
 #[derive(Debug, PartialEq, Eq)]
 enum Format {
@@ -46,6 +50,17 @@ enum Invocation {
     VerifySource {
         repo: PathBuf,
         report: PathBuf,
+    },
+    ObserveGithubCi {
+        request: CiEvidenceRequest,
+        token_env: Option<String>,
+    },
+    ImportGithubCi {
+        bundle: PathBuf,
+        request: CiEvidenceRequest,
+    },
+    VerifyCiEvidence {
+        evidence: PathBuf,
     },
 }
 
@@ -164,8 +179,152 @@ fn parse(args: Vec<OsString>) -> Result<Invocation, &'static str> {
                 report: PathBuf::from(value),
             })
         }
+        Some("observe-github-ci") => parse_github_ci_args(options, false),
+        Some("import-github-ci") => parse_github_ci_args(options, true),
+        Some("verify-ci-evidence") => {
+            let flag = options.next().ok_or("--evidence required")?;
+            let value = options.next().ok_or("--evidence required")?;
+            if flag != OsStr::new("--evidence")
+                || value.is_empty()
+                || value.to_string_lossy().starts_with("--")
+                || options.next().is_some()
+            {
+                return Err("expected exactly --evidence FILE");
+            }
+            Ok(Invocation::VerifyCiEvidence {
+                evidence: PathBuf::from(value),
+            })
+        }
         _ => Err("unknown command or extra arguments"),
     }
+}
+
+fn parse_github_ci_args(
+    mut options: impl Iterator<Item = OsString>,
+    is_import: bool,
+) -> Result<Invocation, &'static str> {
+    let mut bundle: Option<PathBuf> = None;
+    let mut repository: Option<String> = None;
+    let mut expected_repo_id: Option<u64> = None;
+    let mut commit_sha: Option<String> = None;
+    let mut workflow_path: Option<String> = None;
+    let mut expected_workflow_id: Option<u64> = None;
+    let mut expected_run_id: Option<u64> = None;
+    let mut expected_attempt: Option<u64> = None;
+    let mut required_jobs: Vec<String> = Vec::new();
+    let mut required_steps: Vec<RequiredStepSpec> = Vec::new();
+    let mut allow_private = false;
+    let mut token_env: Option<String> = None;
+
+    while let Some(flag) = options.next() {
+        let Some(flag_str) = flag.to_str() else {
+            return Err("non-UTF-8 option");
+        };
+        if flag_str == "--allow-private" {
+            if allow_private {
+                return Err("duplicate --allow-private");
+            }
+            allow_private = true;
+            continue;
+        }
+        let value = options.next().ok_or("missing option value")?;
+        if value.is_empty() || value.to_string_lossy().starts_with("--") {
+            return Err("missing or invalid option value");
+        }
+        match flag_str {
+            "--bundle" if is_import && bundle.is_none() => bundle = Some(PathBuf::from(value)),
+            "--repository" if repository.is_none() => {
+                let name = value
+                    .into_string()
+                    .map_err(|_| "repository must be UTF-8")?;
+                if !valid_repository(&name) {
+                    return Err("repository must be OWNER/REPO");
+                }
+                repository = Some(name);
+            }
+            "--repo-id" if expected_repo_id.is_none() => {
+                expected_repo_id = Some(parse_positive_u64(value)?);
+            }
+            "--commit" if commit_sha.is_none() => {
+                let sha = value.into_string().map_err(|_| "commit must be UTF-8")?;
+                if sha.len() != 40 || !is_valid_commit_sha(&sha) {
+                    return Err("commit must be full 40-char lowercase SHA-1");
+                }
+                commit_sha = Some(sha);
+            }
+            "--workflow" if workflow_path.is_none() => {
+                workflow_path = Some(value.into_string().map_err(|_| "workflow must be UTF-8")?);
+            }
+            "--workflow-id" if expected_workflow_id.is_none() => {
+                expected_workflow_id = Some(parse_positive_u64(value)?);
+            }
+            "--run-id" if expected_run_id.is_none() => {
+                expected_run_id = Some(parse_positive_u64(value)?);
+            }
+            "--attempt" if expected_attempt.is_none() => {
+                expected_attempt = Some(parse_positive_u64(value)?);
+            }
+            "--require-job" => {
+                let name = value.into_string().map_err(|_| "job name must be UTF-8")?;
+                required_jobs.push(name);
+            }
+            "--require-step" => {
+                let raw = value.into_string().map_err(|_| "step spec must be UTF-8")?;
+                let (job_name, step_name) = raw
+                    .split_once("::")
+                    .ok_or("--require-step must use JOB_NAME::STEP_NAME")?;
+                if job_name.is_empty() || step_name.is_empty() {
+                    return Err("--require-step must use non-empty JOB_NAME::STEP_NAME");
+                }
+                required_steps.push(RequiredStepSpec {
+                    job_name: job_name.to_owned(),
+                    step_name: step_name.to_owned(),
+                });
+            }
+            "--token-env" if !is_import && token_env.is_none() => {
+                token_env = Some(value.into_string().map_err(|_| "token env must be UTF-8")?);
+            }
+            _ => return Err("unknown or duplicate GitHub CI option"),
+        }
+    }
+
+    let request = CiEvidenceRequest {
+        repository: repository.ok_or("--repository required")?,
+        expected_repo_id,
+        commit_sha: commit_sha.ok_or("--commit required")?,
+        workflow_path: workflow_path.ok_or("--workflow required")?,
+        expected_workflow_id,
+        expected_run_id,
+        expected_attempt,
+        required_jobs,
+        required_steps,
+        allow_private,
+    };
+    request
+        .validate()
+        .map_err(|_| "invalid GitHub CI request parameters")?;
+
+    if is_import {
+        Ok(Invocation::ImportGithubCi {
+            bundle: bundle.ok_or("--bundle required")?,
+            request,
+        })
+    } else {
+        Ok(Invocation::ObserveGithubCi { request, token_env })
+    }
+}
+
+fn parse_positive_u64(value: OsString) -> Result<u64, &'static str> {
+    let s = value
+        .into_string()
+        .map_err(|_| "numeric option must be UTF-8")?;
+    let n = s
+        .parse::<u64>()
+        .map_err(|_| "numeric option must be a positive integer")?;
+    if n == 0 {
+        return Err("numeric option must be greater than zero");
+    }
+    Ok(n)
 }
 
 fn valid_repository(name: &str) -> bool {
@@ -419,6 +578,95 @@ fn run(invocation: Invocation, out: &mut impl Write, err: &mut impl Write) -> u8
                     let code = errors.first().map(|e|format!("{:?}",e.code)).unwrap_or_else(||"Unknown".into());
                     let _ = writeln!(err,"INVALID_REPORT ({code}; {} diagnostic(s))",errors.len());
                     return 4;
+                }
+            }
+        }
+        Invocation::ObserveGithubCi { request, token_env } => {
+            if !cfg!(unix) {
+                let _ = writeln!(err, "CI_EVIDENCE_UNSUPPORTED_PLATFORM");
+                return 2;
+            }
+            let limits = CiEvidenceLimits::default();
+            let transport = match token_env.as_deref() {
+                None => CurlTransport::public_unauthenticated(&limits),
+                Some(var_name) => match CurlTransport::from_explicit_token_env(var_name, &limits) {
+                    Ok(t) => t,
+                    Err(e) => {
+                        let _ = writeln!(err, "{}", e.error_code());
+                        return e.cli_exit_code();
+                    }
+                },
+            };
+            match observe_github_ci(&transport, &request, &limits) {
+                Ok(record) => {
+                    let Ok(json) = serde_json::to_string_pretty(&record) else {
+                        let _ = writeln!(err, "CI_EVIDENCE_INTEGRITY_ERROR");
+                        return 4;
+                    };
+                    if (json.len() as u64).saturating_add(1) > MAX_REPORT_BYTES
+                        || verify_ci_evidence_str(&json).is_err()
+                    {
+                        let _ = writeln!(err, "CI_EVIDENCE_INTEGRITY_ERROR");
+                        return 4;
+                    }
+                    writeln!(out, "{json}").map(|_| 0)
+                }
+                Err(e) => {
+                    let _ = writeln!(err, "{}", e.error_code());
+                    return e.cli_exit_code();
+                }
+            }
+        }
+        Invocation::ImportGithubCi { bundle, request } => {
+            let Ok(raw) = read_report(&bundle) else {
+                let _ = writeln!(err, "Cannot read bounded regular UTF-8 CI bundle.");
+                return 2;
+            };
+            let limits = CiEvidenceLimits::default();
+            match import_github_ci_bundle(&raw, &request, &limits) {
+                Ok(record) => {
+                    let Ok(json) = serde_json::to_string_pretty(&record) else {
+                        let _ = writeln!(err, "CI_EVIDENCE_INTEGRITY_ERROR");
+                        return 4;
+                    };
+                    if (json.len() as u64).saturating_add(1) > MAX_REPORT_BYTES
+                        || verify_ci_evidence_str(&json).is_err()
+                    {
+                        let _ = writeln!(err, "CI_EVIDENCE_INTEGRITY_ERROR");
+                        return 4;
+                    }
+                    // Unauthenticated imported JSON can never exit 0 or prove API origin.
+                    writeln!(out, "{json}").map(|_| 3)
+                }
+                Err(e) => {
+                    let _ = writeln!(err, "{}", e.error_code());
+                    return e.cli_exit_code();
+                }
+            }
+        }
+        Invocation::VerifyCiEvidence { evidence } => {
+            let Ok(raw) = read_report(&evidence) else {
+                let _ = writeln!(err, "Cannot read bounded regular UTF-8 CI evidence.");
+                return 2;
+            };
+            match verify_ci_evidence_str(&raw) {
+                Ok(v) => match v.origin {
+                    EvidenceOrigin::GithubApiLiveObservation => writeln!(
+                        out,
+                        "VALID_CI_EVIDENCE (integrity and contract structure only; origin: GITHUB_API_LIVE_OBSERVATION; status: OBSERVED_CI_PASS; repo: {}#{}; commit: {}; run: {}#{}; does not prove whole-software correctness)",
+                        v.repository_full_name, v.repository_id, v.commit_sha, v.run_id, v.run_attempt
+                    )
+                    .map(|_| 0),
+                    EvidenceOrigin::ImportedUnauthenticatedJson => writeln!(
+                        out,
+                        "VALID_UNAUTHENTICATED_CI_IMPORT (integrity and contract structure only; origin: IMPORTED_UNAUTHENTICATED_JSON; status: UNVERIFIED; API origin UNVERIFIED; repo: {}#{}; commit: {}; run: {}#{}; does not prove whole-software correctness)",
+                        v.repository_full_name, v.repository_id, v.commit_sha, v.run_id, v.run_attempt
+                    )
+                    .map(|_| 3),
+                },
+                Err(e) => {
+                    let _ = writeln!(err, "{}", e.error_code());
+                    return e.cli_exit_code();
                 }
             }
         }
