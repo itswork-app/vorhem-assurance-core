@@ -54,19 +54,27 @@ pub(crate) fn classify_pub_yaml(
 // expressions, nonexecution modes and ambiguous arguments remain unsupported.
 pub(crate) fn bounded_dart_test_args(args: &[&str], flutter: bool) -> bool {
     let mut words = args.iter().copied();
+    let mut test_root = None;
     while let Some(word) = words.next() {
         if !word.starts_with('-') {
-            let valid_root = word == "test"
-                || word.starts_with("test/")
-                || (flutter
-                    && (word == "integration_test" || word.starts_with("integration_test/")));
+            // Accept one conventional directory terminator, not empty interior
+            // components, repeated separators, or traversal.
+            let path = word.strip_suffix('/').unwrap_or(word);
+            let root = path.split('/').next().unwrap_or_default();
+            let valid_root = root == "test" || (flutter && root == "integration_test");
             if !valid_root
-                || word
+                || path
                     .split('/')
                     .any(|p| p.is_empty() || p == "." || p == "..")
             {
                 return false;
             }
+            // Flutter rejects a single invocation mixing unit/widget and
+            // integration tests. Do not infer execution from that declaration.
+            if test_root.is_some_and(|previous| previous != root) {
+                return false;
+            }
+            test_root = Some(root);
             continue;
         }
         if flutter && matches!(word, "--no-pub" | "--coverage") {

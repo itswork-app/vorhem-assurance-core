@@ -5,7 +5,7 @@ This project follows Semantic Versioning for the package, with profile, rule pac
 ## 0.1.0-alpha.28 — 2027-01-02 (unreleased candidate)
 
 - P3-C.1: bounded Dart/Pub same-directory manifest and lockfile evidence, without guessing application/library policy or workspace attribution; excluded, ambiguous or malformed candidates remain UNVERIFIED.
-- Recognize narrow direct Flutter/Dart test declarations and literal options; no execution evidence or language compiler integration.
+- Recognize narrow direct Flutter/Dart test declarations and literal options; accept one trailing directory slash and reject mixed Flutter unit/integration roots in one invocation. No execution evidence or language compiler integration.
 - Rule 004 v0.1.6 and 006 v0.1.5, rule pack 0.1.16, report schema 0.18.0: rescan older reports. No dependencies or profile change.
 
 ## 0.1.0-alpha.27 — 2027-01-01 (unreleased candidate)

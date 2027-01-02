@@ -510,3 +510,62 @@ fn flutter_and_dart_nonexecution_or_ambiguous_commands_not_affirmative() {
         assert_eq!(outcome(&r, CI), RuleOutcome::Partial, "{cmd}");
     }
 }
+
+#[test]
+fn flutter_mixed_test_roots_are_not_affirmative() {
+    for cmd in [
+        "flutter test test/widget_test.dart integration_test/app_test.dart",
+        "flutter test integration_test/app_test.dart --no-pub test/widget_test.dart",
+        "flutter test test integration_test",
+        "flutter test integration_test/ test/",
+    ] {
+        let w = workflow(&format!("run: {cmd}"));
+        let r = scan(&[
+            (W, &w),
+            ("test/widget_test.dart", "// synthetic widget test"),
+            (
+                "integration_test/app_test.dart",
+                "// synthetic integration test",
+            ),
+        ]);
+        assert_eq!(outcome(&r, CI), RuleOutcome::Partial, "{cmd}");
+    }
+}
+
+#[test]
+fn dart_flutter_directory_targets_and_same_root_targets_supported() {
+    for (cmd, expected) in [
+        ("flutter test test/", RuleOutcome::Pass),
+        ("flutter test integration_test/", RuleOutcome::Pass),
+        ("dart test test/", RuleOutcome::Pass),
+        (
+            "flutter test test/sub/ test/widget_test.dart",
+            RuleOutcome::Pass,
+        ),
+        (
+            "flutter test integration_test/sub/ integration_test/app_test.dart",
+            RuleOutcome::Pass,
+        ),
+        ("flutter test test//", RuleOutcome::Partial),
+        ("flutter test test//sub/", RuleOutcome::Partial),
+        ("flutter test test/../", RuleOutcome::Partial),
+        ("dart test test/./", RuleOutcome::Partial),
+        ("dart test integration_test/", RuleOutcome::Partial),
+    ] {
+        let w = workflow(&format!("run: {cmd}"));
+        let r = scan(&[
+            (W, &w),
+            ("test/widget_test.dart", "// synthetic widget test"),
+            ("test/sub/other_test.dart", "// synthetic widget test"),
+            (
+                "integration_test/app_test.dart",
+                "// synthetic integration test",
+            ),
+            (
+                "integration_test/sub/other_test.dart",
+                "// synthetic integration test",
+            ),
+        ]);
+        assert_eq!(outcome(&r, CI), expected, "{cmd}");
+    }
+}
