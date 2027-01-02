@@ -306,3 +306,266 @@ fn ctest_parallel_numeric_sign_and_supported_grammar() {
         );
     }
 }
+
+const PUB: &str = "VORHEM-REPO-004";
+const PUBSPEC: &str = "name: demo\nenvironment:\n  sdk: '>=3.6.0 <4.0.0'\n";
+const PUBLOCK: &str = "packages: {}\nsdks:\n  dart: '>=3.6.0 <4.0.0'\n";
+
+#[test]
+fn dart_pub_same_directory_pair_and_distinct_nested_pair() {
+    let r = scan(&[("pubspec.yaml", PUBSPEC), ("pubspec.lock", PUBLOCK)]);
+    assert_eq!(outcome(&r, PUB), RuleOutcome::Pass);
+    assert!(r.evidence.iter().any(|e| e.rule_id == PUB
+        && e.source_locator.path.as_deref() == Some("pubspec.yaml")
+        && e.content_sha256.is_some()));
+    assert!(r.evidence.iter().any(|e| e.rule_id == PUB
+        && e.source_locator.path.as_deref() == Some("pubspec.lock")
+        && e.content_sha256.is_some()));
+    let r = scan(&[
+        ("packages/a/pubspec.yaml", PUBSPEC),
+        ("packages/a/pubspec.lock", PUBLOCK),
+        ("apps/b/pubspec.yaml", PUBSPEC),
+        ("apps/b/pubspec.lock", PUBLOCK),
+    ]);
+    assert_eq!(outcome(&r, PUB), RuleOutcome::Pass);
+}
+
+#[test]
+fn dart_pub_missing_or_parent_lock_is_unverified_not_an_app_failure() {
+    for files in [
+        vec![("pubspec.yaml", PUBSPEC)],
+        vec![
+            ("pubspec.yaml", PUBSPEC),
+            ("pubspec.lock", PUBLOCK),
+            ("example/pubspec.yaml", PUBSPEC),
+        ],
+        vec![("pubspec.lock", PUBLOCK), ("app/pubspec.yaml", PUBSPEC)],
+        vec![
+            ("pubspec.yaml", PUBSPEC),
+            ("Cargo.toml", "[package]\nname='x'\nversion='0.1.0'\n"),
+            ("Cargo.lock", "version=4"),
+        ],
+        vec![("pubspec.yaml", PUBSPEC), ("PUBSPEC.LOCK", PUBLOCK)],
+    ] {
+        assert_eq!(
+            outcome(&scan(&files), PUB),
+            RuleOutcome::Unverified,
+            "{files:?}"
+        );
+    }
+}
+
+#[test]
+fn dart_pub_manifest_and_lock_ambiguous_shapes_fail_closed() {
+    for manifest in [
+        "name: [demo]",
+        "name: demo\nname: evil",
+        "name: !custom demo",
+        "name: Demo",
+        "name: demo\nworkspace: [app]",
+        "name: demo\nresolution: workspace",
+        "name: &alias demo\nversion: *alias",
+        "name: demo\n---\nname: other",
+    ] {
+        let r = scan(&[("pubspec.yaml", manifest), ("pubspec.lock", PUBLOCK)]);
+        assert_eq!(outcome(&r, PUB), RuleOutcome::Unverified, "{manifest}");
+    }
+    for lock in [
+        "",
+        "garbage",
+        "packages: 0\nsdks: {}",
+        "packages: {}\nsdks: []",
+        "packages: {}\npackages: {}\nsdks: {}",
+        "packages: !custom {}\nsdks: {}",
+    ] {
+        assert_eq!(
+            outcome(
+                &scan(&[("pubspec.yaml", PUBSPEC), ("pubspec.lock", lock)]),
+                PUB
+            ),
+            RuleOutcome::Unverified,
+            "{lock}"
+        );
+    }
+    for extra in [
+        "pubspec_overrides.yaml",
+        "PUBSPEC_OVERRIDES.YAML",
+        "PUBSPEC.YAML",
+        "PUBSPEC.LOCK",
+    ] {
+        let r = scan(&[
+            ("pubspec.yaml", PUBSPEC),
+            ("pubspec.lock", PUBLOCK),
+            (extra, "name: demo"),
+        ]);
+        assert_eq!(outcome(&r, PUB), RuleOutcome::Unverified, "{extra}");
+    }
+    assert_eq!(
+        outcome(&scan(&[("PUBSPEC.YAML", PUBSPEC)]), PUB),
+        RuleOutcome::Unverified
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn dart_pub_excluded_symlink_candidates_fail_closed() {
+    for files in [
+        vec![
+            ("pubspec.yaml", "@symlink:actual.yaml"),
+            ("actual.yaml", PUBSPEC),
+            ("pubspec.lock", PUBLOCK),
+        ],
+        vec![
+            ("pubspec.yaml", PUBSPEC),
+            ("pubspec.lock", "@symlink:actual.lock"),
+            ("actual.lock", PUBLOCK),
+        ],
+        vec![
+            ("pubspec.yaml", PUBSPEC),
+            ("pubspec.lock", PUBLOCK),
+            ("pubspec_overrides.yaml", "@symlink:missing"),
+        ],
+        vec![
+            ("pubspec.yaml", PUBSPEC),
+            ("pubspec.lock", PUBLOCK),
+            ("PUBSPEC.YAML", "@symlink:pubspec.yaml"),
+        ],
+    ] {
+        assert_eq!(
+            outcome(&scan(&files), PUB),
+            RuleOutcome::Unverified,
+            "{files:?}"
+        );
+    }
+}
+
+#[test]
+fn flutter_and_dart_direct_test_declarations_are_supported() {
+    for (cmd, pattern) in [
+        ("flutter test", "flutter_test"),
+        (
+            "flutter test --dart-define=LK_TEST_SINGLE_PC=false",
+            "flutter_test",
+        ),
+        (
+            "flutter test --dart-define=NAME=value --no-pub --coverage -j 1 test",
+            "flutter_test",
+        ),
+        (
+            "flutter test --concurrency=2 test/foo_test.dart",
+            "flutter_test",
+        ),
+        (
+            "flutter test integration_test/app_test.dart",
+            "flutter_test",
+        ),
+        ("dart test", "dart_test"),
+        ("dart test --concurrency 3 test/foo_test.dart", "dart_test"),
+    ] {
+        let r = scan(&[(W, &workflow(&format!("run: {cmd}")))]);
+        assert_eq!(outcome(&r, CI), RuleOutcome::Pass, "{cmd}");
+        assert!(
+            r.evidence.iter().any(|ev| ev.rule_id == CI
+                && ev.facts.get("pattern_id")
+                    == Some(&vorhem_assurance_core::model::FactValue::String(
+                        pattern.into()
+                    ))),
+            "{cmd}"
+        );
+    }
+}
+
+#[test]
+fn flutter_and_dart_nonexecution_or_ambiguous_commands_not_affirmative() {
+    for cmd in [
+        "flutter test --help",
+        "flutter test --version",
+        "flutter test --list",
+        "flutter test --dry-run",
+        "flutter test --no-run",
+        "flutter tester",
+        "dart test --help",
+        "dart test --list",
+        "dart test --dry-run",
+        "dart test --dart-define=X=y",
+        "flutter test --dart-define=NAME",
+        "flutter test --dart-define=NAME=",
+        "flutter test --dart-define==value",
+        "flutter test --dart-define=1NAME=x",
+        "flutter test -j",
+        "flutter test -j 0",
+        "flutter test -j -1",
+        "flutter test --concurrency=0",
+        "flutter test --concurrency=invalid",
+        "flutter test --concurrency=4294967296",
+        "flutter test --unknown",
+        "flutter test -- --help",
+        "flutter test test/../evil.dart",
+        "dart test integration_test/a.dart",
+        "echo flutter test",
+        "flutter test && echo pass",
+        "flutter test $INPUT",
+    ] {
+        let r = scan(&[(W, &workflow(&format!("run: \"{cmd}\"")))]);
+        assert_eq!(outcome(&r, CI), RuleOutcome::Partial, "{cmd}");
+    }
+}
+
+#[test]
+fn flutter_mixed_test_roots_are_not_affirmative() {
+    for cmd in [
+        "flutter test test/widget_test.dart integration_test/app_test.dart",
+        "flutter test integration_test/app_test.dart --no-pub test/widget_test.dart",
+        "flutter test test integration_test",
+        "flutter test integration_test/ test/",
+    ] {
+        let w = workflow(&format!("run: {cmd}"));
+        let r = scan(&[
+            (W, &w),
+            ("test/widget_test.dart", "// synthetic widget test"),
+            (
+                "integration_test/app_test.dart",
+                "// synthetic integration test",
+            ),
+        ]);
+        assert_eq!(outcome(&r, CI), RuleOutcome::Partial, "{cmd}");
+    }
+}
+
+#[test]
+fn dart_flutter_directory_targets_and_same_root_targets_supported() {
+    for (cmd, expected) in [
+        ("flutter test test/", RuleOutcome::Pass),
+        ("flutter test integration_test/", RuleOutcome::Pass),
+        ("dart test test/", RuleOutcome::Pass),
+        (
+            "flutter test test/sub/ test/widget_test.dart",
+            RuleOutcome::Pass,
+        ),
+        (
+            "flutter test integration_test/sub/ integration_test/app_test.dart",
+            RuleOutcome::Pass,
+        ),
+        ("flutter test test//", RuleOutcome::Partial),
+        ("flutter test test//sub/", RuleOutcome::Partial),
+        ("flutter test test/../", RuleOutcome::Partial),
+        ("dart test test/./", RuleOutcome::Partial),
+        ("dart test integration_test/", RuleOutcome::Partial),
+    ] {
+        let w = workflow(&format!("run: {cmd}"));
+        let r = scan(&[
+            (W, &w),
+            ("test/widget_test.dart", "// synthetic widget test"),
+            ("test/sub/other_test.dart", "// synthetic widget test"),
+            (
+                "integration_test/app_test.dart",
+                "// synthetic integration test",
+            ),
+            (
+                "integration_test/sub/other_test.dart",
+                "// synthetic integration test",
+            ),
+        ]);
+        assert_eq!(outcome(&r, CI), expected, "{cmd}");
+    }
+}

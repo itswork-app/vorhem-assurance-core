@@ -85,7 +85,7 @@ fn code(r: &Output) -> i32 {
 fn usage_version_and_no_hosted_commands() {
     let r = Command::new(BIN).arg("version").output().unwrap();
     assert_eq!(code(&r), 0);
-    assert!(String::from_utf8_lossy(&r.stdout).contains("0.1.0-alpha.27"));
+    assert!(String::from_utf8_lossy(&r.stdout).contains("0.1.0-alpha.28"));
     let r = Command::new(BIN).arg("--help").output().unwrap();
     assert_eq!(code(&r), 0);
     assert!(String::from_utf8_lossy(&r.stdout).contains("verify-report"));

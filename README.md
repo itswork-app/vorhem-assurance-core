@@ -6,7 +6,7 @@ VORHEM Assurance Core is an early-stage open-source project exploring determinis
 
 ## Project status
 
-This repository contains an unreleased Rust core, offline CLI and report schema candidate (0.1.0-alpha.27). SDKs and a benchmark harness are not included. The verifier, CLI and schema are not yet released. No production readiness, correctness, independent certification or ISO conformity is claimed. Do not use unreleased interfaces as a security boundary.
+This repository contains an unreleased Rust core, offline CLI and report schema candidate (0.1.0-alpha.28). SDKs and a benchmark harness are not included. The verifier, CLI and schema are not yet released. No production readiness, correctness, independent certification or ISO conformity is claimed. Do not use unreleased interfaces as a security boundary.
 
 ## Design principles
 

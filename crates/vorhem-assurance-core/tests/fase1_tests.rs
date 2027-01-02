@@ -91,7 +91,7 @@ fn sample_report() -> AssuranceReport {
         ),
         byte_length: Some(256),
         rule_id: "VORHEM-REPO-004".to_string(),
-        rule_version: "0.1.5".to_string(),
+        rule_version: "0.1.6".to_string(),
         profile_version: PROFILE_VERSION.to_string(),
         collector: ToolIdentity {
             id: "vorhem-git-collector".to_string(),
@@ -153,7 +153,7 @@ fn sample_report() -> AssuranceReport {
             },
             RuleResult {
                 rule_id: "VORHEM-REPO-004".to_string(),
-                rule_version: "0.1.5".to_string(),
+                rule_version: "0.1.6".to_string(),
                 outcome: RuleOutcome::Fail,
                 severity: Severity::Medium,
                 reason_code: "LOCKFILE_MISSING".to_string(),
@@ -166,7 +166,7 @@ fn sample_report() -> AssuranceReport {
         findings: vec![Finding {
             finding_id: "find-repo-004-0001".to_string(),
             rule_id: "VORHEM-REPO-004".to_string(),
-            rule_version: "0.1.5".to_string(),
+            rule_version: "0.1.6".to_string(),
             outcome: FindingOutcome::Fail,
             title: "Missing Cargo.lock for Rust manifest".to_string(),
             severity: Severity::Medium,
@@ -185,7 +185,7 @@ fn sample_report() -> AssuranceReport {
         ev.evidence_id = evidence_id.clone();
         ev.rule_id = rule_id.clone();
         ev.rule_version = if n == 6 {
-            "0.1.4"
+            "0.1.5"
         } else if n == 15 {
             "0.1.3"
         } else if matches!(n, 7 | 8 | 11) {
@@ -222,7 +222,7 @@ fn sample_report() -> AssuranceReport {
         report.rules.push(RuleResult {
             rule_id,
             rule_version: if n == 6 {
-                "0.1.4"
+                "0.1.5"
             } else if n == 15 {
                 "0.1.3"
             } else if matches!(n, 7 | 8 | 11) {

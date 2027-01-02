@@ -166,12 +166,12 @@ fn genuine_poetry_lock_is_pass_and_classification_has_content_evidence() {
         .iter()
         .find(|rule| rule.rule_id == "VORHEM-REPO-004")
         .unwrap();
-    assert_eq!(rule.rule_version, "0.1.5");
+    assert_eq!(rule.rule_version, "0.1.6");
     assert!(r
         .evidence
         .iter()
         .filter(|ev| ev.rule_id == "VORHEM-REPO-004")
-        .all(|ev| ev.rule_version == "0.1.5"));
+        .all(|ev| ev.rule_version == "0.1.6"));
     let mut forged = r.clone();
     forged
         .rules

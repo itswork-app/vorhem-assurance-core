@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:vorhem:assurance:schema:assurance-report:0.17",
+  "$id": "urn:vorhem:assurance:schema:assurance-report:0.18",
   "title": "Vorhem Assurance Report",
   "type": "object",
   "additionalProperties": false,
@@ -16,7 +16,7 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "0.17.0"
+      "const": "0.18.0"
     },
     "assessment": {
       "type": "object",
@@ -57,7 +57,7 @@
           "const": "0.1.0"
         },
         "rule_pack_version": {
-          "const": "0.1.15"
+          "const": "0.1.16"
         },
         "manifest_digest": {
           "type": "string",
@@ -242,7 +242,8 @@
             "0.1.2",
             "0.1.3",
             "0.1.4",
-            "0.1.5"
+            "0.1.5",
+            "0.1.6"
           ]
         },
         "outcome": {
@@ -300,7 +301,7 @@
           "then": {
             "properties": {
               "rule_version": {
-                "const": "0.1.5"
+                "const": "0.1.6"
               }
             }
           },
@@ -325,7 +326,7 @@
                 "then": { "properties": { "rule_version": { "const": "0.1.3" } } },
                 "else": {
                   "if": { "properties": { "rule_id": { "const": "VORHEM-REPO-006" } } },
-                  "then": { "properties": { "rule_version": { "const": "0.1.4" } } },
+                  "then": { "properties": { "rule_version": { "const": "0.1.5" } } },
                   "else": { "properties": { "rule_version": { "const": "0.1.0" } } }
                 }
               }
@@ -467,7 +468,8 @@
             "0.1.2",
             "0.1.3",
             "0.1.4",
-            "0.1.5"
+            "0.1.5",
+            "0.1.6"
           ]
         },
         "profile_version": {
@@ -582,7 +584,7 @@
           "then": {
             "properties": {
               "rule_version": {
-                "const": "0.1.5"
+                "const": "0.1.6"
               }
             }
           },
@@ -607,7 +609,7 @@
                 "then": { "properties": { "rule_version": { "const": "0.1.3" } } },
                 "else": {
                   "if": { "properties": { "rule_id": { "const": "VORHEM-REPO-006" } } },
-                  "then": { "properties": { "rule_version": { "const": "0.1.4" } } },
+                  "then": { "properties": { "rule_version": { "const": "0.1.5" } } },
                   "else": { "properties": { "rule_version": { "const": "0.1.0" } } }
                 }
               }
@@ -661,7 +663,8 @@
             "0.1.2",
             "0.1.3",
             "0.1.4",
-            "0.1.5"
+            "0.1.5",
+            "0.1.6"
           ]
         },
         "outcome": {
@@ -712,7 +715,7 @@
           "then": {
             "properties": {
               "rule_version": {
-                "const": "0.1.5"
+                "const": "0.1.6"
               }
             }
           },
@@ -737,7 +740,7 @@
                 "then": { "properties": { "rule_version": { "const": "0.1.3" } } },
                 "else": {
                   "if": { "properties": { "rule_id": { "const": "VORHEM-REPO-006" } } },
-                  "then": { "properties": { "rule_version": { "const": "0.1.4" } } },
+                  "then": { "properties": { "rule_version": { "const": "0.1.5" } } },
                   "else": { "properties": { "rule_version": { "const": "0.1.0" } } }
                 }
               }

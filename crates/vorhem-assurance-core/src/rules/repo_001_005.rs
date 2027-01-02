@@ -5,6 +5,7 @@ use crate::model::{
     ToolIdentity, SCANNER_VERSION,
 };
 use crate::parsers::codeowners::parse_codeowners;
+use crate::parsers::dart_pub::classify_pub_yaml;
 use crate::parsers::js_workspace::{classify_manifest, classify_pnpm_workspace};
 use crate::parsers::toml_profile::{
     cargo_member_uses_parent, cargo_root_explicit_member, classify_poetry, parse_toml_bounded,
@@ -940,6 +941,78 @@ fn prove_js_root_attribution(
     root_ok && member_ok && yaml_ok
 }
 
+// Bounded Dart/Pub candidate check: prove only a readable, recognizable
+// same-directory pair, never dependency resolution or workspace membership.
+fn dart_yaml_proof(
+    ctx: &mut EvalContext<'_>,
+    rule_id: &str,
+    entry: &TreeEntry,
+    manifest: bool,
+) -> (bool, String) {
+    let (proof, hash, byte_length) = match ctx.read_blob(entry) {
+        BlobReadOutcome::Ok {
+            bytes,
+            content_sha256,
+            byte_length,
+            ..
+        } => {
+            let (proof, attempted) = classify_pub_yaml(&bytes, ctx.limits, manifest);
+            if attempted {
+                ctx.mark_parsed(entry);
+            }
+            (proof, Some(content_sha256), Some(byte_length))
+        }
+        BlobReadOutcome::LfsPointer {
+            content_sha256,
+            byte_length,
+        } => (
+            Err(ParserStatus::Unsupported),
+            Some(content_sha256),
+            Some(byte_length),
+        ),
+        BlobReadOutcome::LimitExceeded { .. } => {
+            (Err(ParserStatus::LimitExceeded), None, entry.byte_length)
+        }
+        BlobReadOutcome::Error { .. } => (Err(ParserStatus::Failed), None, entry.byte_length),
+    };
+    let verified = proof.is_ok();
+    let (status, disposition, limitations) = match proof {
+        Ok(()) => (ParserStatus::Success, EvidenceDisposition::Accepted, vec![]),
+        Err(status) => (status, EvidenceDisposition::Insufficient,
+            vec!["Dart manifest or lockfile is unreadable, malformed, or outside the bounded standalone profile.".into()]),
+    };
+    let ev = ctx.record_file_evidence(
+        rule_id,
+        entry,
+        "scanner.parser_result",
+        SourceLocator {
+            path: Some(entry.path.clone()),
+            line_start: None,
+            line_end: None,
+            field: None,
+            stage: None,
+        },
+        hash,
+        byte_length,
+        Some(ToolIdentity {
+            id: "vorhem-yaml-safe".into(),
+            version: SCANNER_VERSION.into(),
+        }),
+        status,
+        disposition,
+        limitations,
+        BTreeMap::from([
+            ("ecosystem".into(), FactValue::String("dart_pub".into())),
+            (
+                "pub_evidence_role".into(),
+                FactValue::String(if manifest { "manifest" } else { "lockfile" }.into()),
+            ),
+            ("classification_verified".into(), FactValue::Bool(verified)),
+        ]),
+    );
+    (verified, ev)
+}
+
 /// VORHEM-REPO-004: Dependency lockfile coverage across detected ecosystems.
 pub fn eval_repo_004(ctx: &mut EvalContext<'_>) -> RuleResult {
     let rule_id = "VORHEM-REPO-004";
@@ -978,6 +1051,7 @@ pub fn eval_repo_004(ctx: &mut EvalContext<'_>) -> RuleResult {
             "Pipfile" => Some("pipenv"),
             "Gemfile" => Some("bundler"),
             "go.mod" => Some("gomod"),
+            "pubspec.yaml" => Some("dart_pub"),
             _ => None,
         };
         if let Some(eco_id) = eco {
@@ -1010,6 +1084,27 @@ pub fn eval_repo_004(ctx: &mut EvalContext<'_>) -> RuleResult {
     let mut missing_count = 0usize;
     let mut unresolved_count = 0usize;
 
+    // A case-folded-only or excluded Pub manifest cannot establish absence.
+    let ambiguous_pub_manifest = ctx.inventory.ordered_paths.iter().any(|p| {
+        let name = p.rsplit('/').next().unwrap_or(p);
+        name.eq_ignore_ascii_case("pubspec.yaml") && name != "pubspec.yaml"
+    }) || attribution_paths
+        .excluded
+        .iter()
+        .any(|p| p.rsplit('/').next() == Some("pubspec.yaml"));
+    if ambiguous_pub_manifest {
+        unresolved_count += 1;
+        refs.push(ctx.record_inventory_evidence(
+            rule_id,
+            EvidenceDisposition::Insufficient,
+            vec![
+                    "Excluded or noncanonical Pub manifest candidate prevents complete coverage."
+                        .into(),
+                ],
+            BTreeMap::new(),
+        ));
+    }
+
     for (dir, manifests) in &dirs_with_manifests {
         for (eco_id, entry) in manifests {
             let join = |name: &str| {
@@ -1019,6 +1114,56 @@ pub fn eval_repo_004(ctx: &mut EvalContext<'_>) -> RuleResult {
                     format!("{dir}/{name}")
                 }
             };
+
+            if *eco_id == "dart_pub" {
+                let lock_path = join("pubspec.lock");
+                let override_path = join("pubspec_overrides.yaml");
+                let ambiguous = [entry.path.as_str(), lock_path.as_str()].iter().any(|p| {
+                    ctx.has_case_collision(p)
+                        || attribution_paths.excluded.contains(&p.to_ascii_lowercase())
+                }) || attribution_path_present(&attribution_paths, &override_path);
+                if ambiguous {
+                    unresolved_count += 1;
+                    refs.push(ctx.record_inventory_evidence(rule_id, EvidenceDisposition::Insufficient,
+                        vec!["Excluded/case-conflicting Pub path or resolution override is outside the standalone profile.".into()],
+                        BTreeMap::from([("manifest_path".into(), FactValue::String(entry.path.clone()))])));
+                    continue;
+                }
+                let (manifest_ok, manifest_ev) = dart_yaml_proof(ctx, rule_id, entry, true);
+                refs.push(manifest_ev);
+                if !manifest_ok {
+                    unresolved_count += 1;
+                    continue;
+                }
+                // A Dart application normally commits its lock; library packages
+                // need not. Do not judge missing locks or borrow a parent's lock
+                // without proving package purpose and workspace resolution.
+                let Some(lock) = ctx.inventory.entries_by_path.get(&lock_path).cloned() else {
+                    unresolved_count += 1;
+                    refs.push(ctx.record_inventory_evidence(rule_id, EvidenceDisposition::Insufficient,
+                        vec!["No canonical same-directory Pub lockfile; library/application purpose and shared workspace resolution are unverified.".into()],
+                        BTreeMap::from([("manifest_path".into(), FactValue::String(entry.path.clone())),
+                            ("lockfile_present".into(), FactValue::Bool(false))])));
+                    continue;
+                };
+                let (lock_ok, lock_ev) = dart_yaml_proof(ctx, rule_id, &lock, false);
+                refs.push(lock_ev);
+                if lock_ok {
+                    covered_count += 1;
+                    refs.push(ctx.record_file_evidence(rule_id, &lock, "github.blob_metadata", SourceLocator {
+                        path: Some(lock.path.clone()), line_start: None, line_end: None, field: None, stage: None,
+                    }, None, lock.byte_length, None, ParserStatus::NotRequired, EvidenceDisposition::Accepted,
+                        vec!["Presence and bounded shape only; dependency consistency and resolution not verified.".into()], BTreeMap::from([
+                            ("manifest_path".into(), FactValue::String(entry.path.clone())),
+                            ("ecosystem".into(), FactValue::String("dart_pub".into())),
+                            ("lockfile_present".into(), FactValue::Bool(true)),
+                            ("lockfile_path".into(), FactValue::String(lock.path.clone())),
+                        ])));
+                } else {
+                    unresolved_count += 1;
+                }
+                continue;
+            }
 
             let (applicable, expected_locks): (bool, Vec<String>) = match *eco_id {
                 "npm_family" => (
@@ -1332,7 +1477,7 @@ pub fn eval_repo_004(ctx: &mut EvalContext<'_>) -> RuleResult {
             &rule,
             "Missing dependency lockfile(s)",
             "Supported dependency manifest(s) were detected in complete inventory without corresponding lockfiles.",
-            "Generate and commit the required lockfiles (e.g., Cargo.lock, package-lock.json, pnpm-lock.yaml, yarn.lock, poetry.lock, go.sum).",
+            "Generate and commit the required lockfiles (e.g., Cargo.lock, package-lock.json, pnpm-lock.yaml, yarn.lock, poetry.lock, go.sum; Pub application lockfiles require separate purpose and resolution review).",
         );
         rule
     }
