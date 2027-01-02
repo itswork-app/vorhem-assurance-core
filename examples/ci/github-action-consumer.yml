@@ -1,0 +1,26 @@
+# Inert example: replace the placeholder with a reviewed immutable Action commit
+# containing action.yml before installing. Do not run a moving branch or a PR's Action.
+name: Assurance static gate (preview)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  static-assurance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout exact selected revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: consumer
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - name: Verify static source evidence
+        uses: itswork-app/vorhem-assurance-core@REPLACE_WITH_REVIEWED_40_HEX_ACTION_COMMIT
+        with:
+          target-path: consumer
+          target-sha: ${{ github.sha }}
+          repository-label: ${{ github.repository }}

@@ -41,3 +41,25 @@ jobs:
           cargo test --workspace --locked --offline
           cargo build --workspace --locked --offline
           cargo clippy --workspace --all-targets --locked --offline -- -D warnings
+  action-candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout candidate Action
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Reject unsafe Cargo configuration contexts
+        run: python3 -I examples/ci/action-smoke-test.py --cargo-context-only
+      - name: Create synthetic detached consumer
+        id: fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I examples/ci/action-smoke-test.py --prepare-fixture "$GITHUB_WORKSPACE/consumer" >> "$GITHUB_OUTPUT"
+      - name: Exercise actual composite Action against clean synthetic source
+        uses: ./
+        with:
+          target-path: consumer
+          target-sha: ${{ steps.fixture.outputs.sha }}
+          repository-label: example-org/fixture

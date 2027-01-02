@@ -109,7 +109,7 @@ The admitted record is intentionally exit **3**, UNVERIFIED and ADVISORY_ONLY ev
 4. Fix only demonstrated defects. Repeat on the new SHA; never reuse a prior SHA's success to authorize a newer one.
 5. A human maintainer owns merge and release. No source, credentials, raw reports, or private evidence must leave the consumer's control without authorization.
 
-Future interfaces (not released): the existing Rust crate is an internal library candidate, not a supported SDK. A versioned CLI/JSON integration is the first portable interface. A reusable GitHub Action, SDK/API and MCP adapter are planned only after compatibility, threat model and evidence review. Other languages can invoke the CLI and consume validated JSON without copying the core into an application. All official Core/CLI/schema/adapters/docs/SDK work stays in this Rust monorepo; consuming products retain their own repositories and runtime lifecycles.
+Future interfaces (not released): the existing Rust crate is an internal library candidate, not a supported SDK. A versioned CLI/JSON integration is the first portable interface. A source-pinned reusable [GitHub Action preview](github-action-preview.md) is available in the unreleased P3-D candidate; SDK/API and MCP remain future reviewed work. Other languages can invoke the CLI and consume validated JSON without copying the core into an application. All official Core/CLI/schema/adapters/docs/SDK work stays in this Rust monorepo; consuming products retain their own repositories and runtime lifecycles.
 
 ## 6. Reproduce the reference smoke test
 

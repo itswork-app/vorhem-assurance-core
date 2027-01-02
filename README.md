@@ -23,7 +23,7 @@ Read [the roadmap](ROADMAP.md), [governance](GOVERNANCE.md), [contributing](CONT
 
 ## Local candidate verification
 
-The candidate CLI is `vorhem-assurance`. Start with the [developer quickstart](docs/developer-quickstart.md), including an inert CI integration reference and explicit [release policy](docs/release-policy.md). See [CLI contract](docs/cli-contract.md) for command and exit-code semantics. It works on supported Unix systems with a local Git repository and no hosted account.
+The candidate CLI is `vorhem-assurance`. Start with the [developer quickstart](docs/developer-quickstart.md), including an inert CI integration reference, [source-pinned GitHub Action preview](docs/github-action-preview.md) and explicit [release policy](docs/release-policy.md). See [CLI contract](docs/cli-contract.md) for command and exit-code semantics. It works on supported Unix systems with a local Git repository and no hosted account.
 
 Use pinned Rust 1.101.0 and the committed lockfile (run cargo fetch --locked before offline checks):
 
