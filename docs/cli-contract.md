@@ -42,4 +42,6 @@ Linux bounded Git process cleanup also covers normal and nonzero exit after EOF:
 
 ## External advisory evidence (candidate)
 
-The separate [zizmor P3-A import contract](external-zizmor-advisory.md) adds a bounded offline sidecar command. No scanner execution, no changes to deterministic rule reports. All admitted external evidence remains UNVERIFIED (exit 3), even when declared source hashes match.
+The separate [zizmor P3-A import contract](external-zizmor-advisory.md) adds a bounded offline sidecar command (`import-zizmor`). No scanner execution, no changes to deterministic rule reports. All admitted external evidence remains UNVERIFIED (exit 3), even when declared source hashes match.
+
+The separate [GitHub Actions CI evidence boundary](external-github-ci-evidence.md) (P3-C.2, crate `vorhem-ci-github`) adds read-only sidecar commands `observe-github-ci`, `import-github-ci`, and `verify-ci-evidence`. Live official GitHub REST API observation (`GITHUB_API_LIVE_OBSERVATION`, exit 0 when all checks pass) is strictly separated from unauthenticated local JSON import (`IMPORTED_UNAUTHENTICATED_JSON`, always UNVERIFIED / exit 3 at best). Green CI evidence never alters deterministic Core rule verdicts or schema and is never a proof of whole-software correctness.

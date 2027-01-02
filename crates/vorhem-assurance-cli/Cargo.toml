@@ -12,6 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 vorhem-assurance-core = { path = "../vorhem-assurance-core" }
+vorhem-ci-github = { path = "../vorhem-ci-github" }
 serde_json = "1.0"
 
 [target.'cfg(unix)'.dependencies]

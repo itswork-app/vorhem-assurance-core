@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/vorhem-assurance-core", "crates/vorhem-assurance-cli"]
+members = ["crates/vorhem-assurance-core", "crates/vorhem-ci-github", "crates/vorhem-assurance-cli"]
 resolver = "2"
 
 [workspace.package]

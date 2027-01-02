@@ -1,0 +1,18 @@
+[package]
+name = "vorhem-ci-github"
+publish = false
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+vorhem-assurance-core = { path = "../vorhem-assurance-core" }
+hex = "0.4"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+time = { version = "0.3.55", features = ["formatting"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
