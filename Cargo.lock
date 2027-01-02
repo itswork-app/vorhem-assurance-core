@@ -26,6 +26,45 @@ dependencies = [
 ]
 
 [[package]]
+name = "aivogt-assurance-cli"
+version = "0.1.0-alpha.29"
+dependencies = [
+ "libc",
+ "serde_json",
+ "aivogt-assurance-core",
+ "aivogt-ci-github",
+]
+
+[[package]]
+name = "aivogt-assurance-core"
+version = "0.1.0-alpha.29"
+dependencies = [
+ "hex",
+ "jsonschema",
+ "libc",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "time",
+ "toml",
+ "yaml-rust2",
+]
+
+[[package]]
+name = "aivogt-ci-github"
+version = "0.1.0-alpha.29"
+dependencies = [
+ "hex",
+ "libc",
+ "serde",
+ "serde_json",
+ "sha2",
+ "time",
+ "aivogt-assurance-core",
+]
+
+[[package]]
 name = "allocator-api2"
 version = "0.2.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -832,45 +871,6 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
-
-[[package]]
-name = "vorhem-assurance-cli"
-version = "0.1.0-alpha.28"
-dependencies = [
- "libc",
- "serde_json",
- "vorhem-assurance-core",
- "vorhem-ci-github",
-]
-
-[[package]]
-name = "vorhem-assurance-core"
-version = "0.1.0-alpha.28"
-dependencies = [
- "hex",
- "jsonschema",
- "libc",
- "serde",
- "serde_json",
- "sha2",
- "thiserror",
- "time",
- "toml",
- "yaml-rust2",
-]
-
-[[package]]
-name = "vorhem-ci-github"
-version = "0.1.0-alpha.28"
-dependencies = [
- "hex",
- "libc",
- "serde",
- "serde_json",
- "sha2",
- "time",
- "vorhem-assurance-core",
-]
 
 [[package]]
 name = "vsimd"

@@ -2,6 +2,10 @@
 
 This project follows Semantic Versioning for the package, with profile, rule pack and report schema versions tracked separately. Public release requires rights, compatibility and independent evidence review.
 
+## Unreleased — 0.1.0-alpha.29 AivoGT brand reconciliation
+
+- Rename current Rust workspace packages and CLI to AivoGT; update canonical repository links and active CI commands. Preserve serialized schema, evidence and rule identifiers, historical evidence, pinned verifier commits and their legacy binaries. No new dependencies, rule behavior or release authorization.
+
 ## Unreleased — P3-E first alpha readiness candidate
 
 - Add bounded dependency-update configuration and separate existing test declaration; retain conservative PARTIAL results for local composite action coverage. Add opt-in manual official API observation of a previously completed public CI run; hosted positive observation and release approval remain pending. No Core, schema, rule, dependency or release change.

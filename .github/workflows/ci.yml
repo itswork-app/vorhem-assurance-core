@@ -71,8 +71,8 @@ jobs:
           umask 077
           out="$(mktemp -d "$RUNNER_TEMP/assurance-observation.XXXXXXXX")"
           trap 'rm -rf -- "$out"' EXIT
-          target/debug/vorhem-assurance observe-github-ci \
-            --repository itswork-app/vorhem-assurance-core \
+          target/debug/aivogt-assurance observe-github-ci \
+            --repository itswork-app/aivogt-assurance-core \
             --repo-id 1519774536 --commit "$OBSERVED_SHA" \
             --workflow .github/workflows/ci.yml --workflow-id 475935315 \
             --run-id "$OBSERVED_RUN_ID" --attempt "$OBSERVED_ATTEMPT" \
@@ -81,7 +81,7 @@ jobs:
             --require-step 'action-candidate::Reject unsafe Cargo configuration contexts' \
             --require-step 'action-candidate::Exercise actual composite Action against clean synthetic source' \
             > "$out/evidence.json"
-          target/debug/vorhem-assurance verify-ci-evidence --evidence "$out/evidence.json"
+          target/debug/aivogt-assurance verify-ci-evidence --evidence "$out/evidence.json"
           python3 -I - "$out/evidence.json" <<'PY'
           import json, sys
           with open(sys.argv[1], encoding="utf-8") as f:

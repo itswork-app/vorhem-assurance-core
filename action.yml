@@ -1,4 +1,4 @@
-name: Vorhem Assurance (preview)
+name: AivoGT Assurance (preview)
 description: Verify an exact detached Git checkout using a pinned, independent offline static verifier.
 inputs:
   target-path:

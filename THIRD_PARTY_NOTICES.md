@@ -948,4 +948,4 @@ Repository: https://github.com/dtolnay/zmij.
 
 ## zizmor 1.34.0 (test fixture diagnostic text only)
 
-The external scanner is not a runtime dependency and no binary is distributed. Exact offline SARIF diagnostic output from synthetic workflow fixtures may contain MIT-licensed strings from zizmor. [Pinned upstream license](https://github.com/zizmorcore/zizmor/blob/v1.34.0/LICENSE); retained [MIT license](crates/vorhem-assurance-cli/tests/fixtures/zizmor/LICENSE-zizmor) and [fixture provenance](crates/vorhem-assurance-cli/tests/fixtures/zizmor/README.md).
+The external scanner is not a runtime dependency and no binary is distributed. Exact offline SARIF diagnostic output from synthetic workflow fixtures may contain MIT-licensed strings from zizmor. [Pinned upstream license](https://github.com/zizmorcore/zizmor/blob/v1.34.0/LICENSE); retained [MIT license](crates/aivogt-assurance-cli/tests/fixtures/zizmor/LICENSE-zizmor) and [fixture provenance](crates/aivogt-assurance-cli/tests/fixtures/zizmor/README.md).

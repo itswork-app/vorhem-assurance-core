@@ -1,10 +1,10 @@
 # P3-C.2 GitHub Actions read-only CI evidence boundary (contract 0.1.0, unreleased candidate)
 
-Base `b3d774ce0869f7b9741dc798c8962f58aa439fe5` (`main`). Contract ID `urn:vorhem:assurance:ci-evidence:github-actions:0.1`, version `0.1.0`. Implemented in the separate workspace crate `vorhem-ci-github` and exposed via sidecar CLI subcommands on `vorhem-assurance`. No changes to `vorhem-assurance-core` rules, verdicts, rule pack (`0.1.16`), report schema (`0.18.0`), or third-party dependencies. No SaaS, no hosted service, and no target code execution.
+Base `b3d774ce0869f7b9741dc798c8962f58aa439fe5` (`main`). Contract ID `urn:vorhem:assurance:ci-evidence:github-actions:0.1`, version `0.1.0`. Implemented in the separate workspace crate `aivogt-ci-github` and exposed via sidecar CLI subcommands on `aivogt-assurance`. No changes to `aivogt-assurance-core` rules, verdicts, rule pack (`0.1.16`), report schema (`0.18.0`), or third-party dependencies. No SaaS, no hosted service, and no target code execution.
 
 ## Architectural boundary and non-claims
 
-- **Separate from deterministic Core:** GitHub Actions API observation and imported CI JSON bundles are isolated in `crates/vorhem-ci-github`. Deterministic Core (`vorhem-assurance-core`) remains strictly offline and untouched; emitted CI evidence always records `core_verdict_impact: "NONE"`.
+- **Separate from deterministic Core:** GitHub Actions API observation and imported CI JSON bundles are isolated in `crates/aivogt-ci-github`. Deterministic Core (`aivogt-assurance-core`) remains strictly offline and untouched; emitted CI evidence always records `core_verdict_impact: "NONE"`.
 - **Green CI is not whole-software correctness proof:** Every emitted record carries `software_correctness_claim: "NONE"` and explicit `non_claims`. A green GitHub Actions run records only what the GitHub API reported for the exact workflow, run, attempt, and verified jobs/steps at observation time. It does not prove absence of defects, test adequacy, complete coverage, runner integrity, secret hygiene, or compliance.
 - **Live API observation vs. unauthenticated imported JSON:**
   - `observe-github-ci` talks directly to `https://api.github.com` over HTTPS (`GET` only, `--max-redirs 0`). When every verification check passes, it emits `evidence_origin: "GITHUB_API_LIVE_OBSERVATION"`, `transport_trust: "DIRECT_HTTPS_OFFICIAL_GITHUB_API"`, `api_observation_proof: "OBSERVED_FROM_GITHUB_API"`, `authority: "CI_OBSERVATION_ONLY"`, and `status: "OBSERVED_CI_PASS"` (exit `0`).
@@ -14,7 +14,7 @@ Base `b3d774ce0869f7b9741dc798c8962f58aa439fe5` (`main`). Contract ID `urn:vorhe
 
 ```sh
 # 1. Live read-only observation against official GitHub REST API (public by default)
-vorhem-assurance observe-github-ci \
+aivogt-assurance observe-github-ci \
   --repository OWNER/REPO \
   [--repo-id UINT] \
   --commit FULL_40_CHAR_LOWERCASE_SHA1 \
@@ -28,7 +28,7 @@ vorhem-assurance observe-github-ci \
   [--token-env ENV_VAR_NAME]
 
 # 2. Unauthenticated local JSON bundle import (always UNVERIFIED / exit 3 at best)
-vorhem-assurance import-github-ci \
+aivogt-assurance import-github-ci \
   --bundle FILE \
   --repository OWNER/REPO \
   [--repo-id UINT] \
@@ -42,7 +42,7 @@ vorhem-assurance import-github-ci \
   [--allow-private]
 
 # 3. Verify serialized CI evidence artifact integrity and origin invariants
-vorhem-assurance verify-ci-evidence --evidence FILE
+aivogt-assurance verify-ci-evidence --evidence FILE
 ```
 
 ## Verification rules (fail closed)

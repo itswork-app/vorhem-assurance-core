@@ -1,6 +1,6 @@
 # Offline CLI contract
 
-Status: unreleased candidate 0.1.0-alpha.28. The executable is `vorhem-assurance`. The CLI depends on the version-matched core and its embedded report schema, not any hosted API.
+Status: unreleased candidate 0.1.0-alpha.29. The executable is `aivogt-assurance`. The CLI depends on the version-matched core and its embedded report schema, not any hosted API.
 
 ## Build and use
 
@@ -8,10 +8,10 @@ Fetch approved dependencies first, then build from the pinned workspace:
 
 ```sh
 cargo build --workspace --locked --offline
-target/debug/vorhem-assurance version
-target/debug/vorhem-assurance scan --repo /path/to/local/repo --commit FULL_LOWERCASE_COMMIT_SHA --repository owner/repo > report.json
-target/debug/vorhem-assurance verify-report --report report.json
-target/debug/vorhem-assurance verify-source --repo /path/to/local/repo --report report.json
+target/debug/aivogt-assurance version
+target/debug/aivogt-assurance scan --repo /path/to/local/repo --commit FULL_LOWERCASE_COMMIT_SHA --repository owner/repo > report.json
+target/debug/aivogt-assurance verify-report --report report.json
+target/debug/aivogt-assurance verify-source --repo /path/to/local/repo --report report.json
 ```
 
 The repository path must be an explicit local Git root (ordinary worktree with its own .git directory or bare repository); parent discovery is rejected. Supply a complete lowercase SHA-1 or SHA-256, not a branch, tag or abbreviation. The caller-supplied owner/repo is a label, not proof of repository ownership, origin authenticity or provenance. Git resolves and reads the immutable commit; the CLI does not execute repository workflows, open a hosted account, upload reports, or write into the repository. The application writes reports only to stdout; shell redirects are explicitly caller-controlled, and can overwrite a file if the caller chooses an existing output path. Do not write reports inside an untrusted checkout or share them without reviewing potentially sensitive repository path names.
@@ -44,4 +44,4 @@ Linux bounded Git process cleanup also covers normal and nonzero exit after EOF:
 
 The separate [zizmor P3-A import contract](external-zizmor-advisory.md) adds a bounded offline sidecar command (`import-zizmor`). No scanner execution, no changes to deterministic rule reports. All admitted external evidence remains UNVERIFIED (exit 3), even when declared source hashes match.
 
-The separate [GitHub Actions CI evidence boundary](external-github-ci-evidence.md) (P3-C.2, crate `vorhem-ci-github`) adds read-only sidecar commands `observe-github-ci`, `import-github-ci`, and `verify-ci-evidence`. Live official GitHub REST API observation (`GITHUB_API_LIVE_OBSERVATION`, exit 0 when all checks pass) is strictly separated from unauthenticated local JSON import (`IMPORTED_UNAUTHENTICATED_JSON`, always UNVERIFIED / exit 3 at best). Green CI evidence never alters deterministic Core rule verdicts or schema and is never a proof of whole-software correctness.
+The separate [GitHub Actions CI evidence boundary](external-github-ci-evidence.md) (P3-C.2, crate `aivogt-ci-github`) adds read-only sidecar commands `observe-github-ci`, `import-github-ci`, and `verify-ci-evidence`. Live official GitHub REST API observation (`GITHUB_API_LIVE_OBSERVATION`, exit 0 when all checks pass) is strictly separated from unauthenticated local JSON import (`IMPORTED_UNAUTHENTICATED_JSON`, always UNVERIFIED / exit 3 at best). Green CI evidence never alters deterministic Core rule verdicts or schema and is never a proof of whole-software correctness.
