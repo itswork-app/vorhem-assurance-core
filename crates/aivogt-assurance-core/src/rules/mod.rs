@@ -17,26 +17,26 @@ use std::time::Instant;
 
 pub const RULE_VERSION: &str = "0.1.0";
 pub fn rule_version(rule_id: &str) -> &'static str {
-    if rule_id == "VORHEM-REPO-004" {
+    if rule_id == "AIVOGT-REPO-004" {
+        "0.1.7"
+    } else if rule_id == "AIVOGT-REPO-006" {
         "0.1.6"
-    } else if rule_id == "VORHEM-REPO-006" {
-        "0.1.5"
-    } else if rule_id == "VORHEM-REPO-015" {
+    } else if rule_id == "AIVOGT-REPO-015" {
         "0.1.3"
     } else if matches!(
         rule_id,
-        "VORHEM-REPO-007" | "VORHEM-REPO-008" | "VORHEM-REPO-011"
+        "AIVOGT-REPO-007" | "AIVOGT-REPO-008" | "AIVOGT-REPO-011"
     ) {
         "0.1.2"
     } else if matches!(
         rule_id,
-        "VORHEM-REPO-002"
-            | "VORHEM-REPO-003"
-            | "VORHEM-REPO-005"
-            | "VORHEM-REPO-009"
-            | "VORHEM-REPO-010"
-            | "VORHEM-REPO-012"
-            | "VORHEM-REPO-016"
+        "AIVOGT-REPO-002"
+            | "AIVOGT-REPO-003"
+            | "AIVOGT-REPO-005"
+            | "AIVOGT-REPO-009"
+            | "AIVOGT-REPO-010"
+            | "AIVOGT-REPO-012"
+            | "AIVOGT-REPO-016"
     ) {
         "0.1.1"
     } else {
@@ -169,7 +169,7 @@ impl<'a> EvalContext<'a> {
             rule_version: rule_version(rule_id).to_string(),
             profile_version: PROFILE_VERSION.to_string(),
             collector: ToolIdentity {
-                id: "vorhem-git-collector".to_string(),
+                id: "aivogt-git-collector".to_string(),
                 version: SCANNER_VERSION.to_string(),
             },
             parser: None,
@@ -216,7 +216,7 @@ impl<'a> EvalContext<'a> {
             rule_version: rule_version(rule_id).to_string(),
             profile_version: PROFILE_VERSION.to_string(),
             collector: ToolIdentity {
-                id: "vorhem-git-collector".to_string(),
+                id: "aivogt-git-collector".to_string(),
                 version: SCANNER_VERSION.to_string(),
             },
             parser,

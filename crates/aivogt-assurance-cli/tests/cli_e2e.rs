@@ -18,7 +18,7 @@ impl Drop for Fixture {
 impl Fixture {
     fn new() -> Self {
         let root = std::env::temp_dir().join(format!(
-            "vorhem_cli_{}_{}",
+            "aivogt_cli_{}_{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
@@ -85,7 +85,7 @@ fn code(r: &Output) -> i32 {
 fn usage_version_and_no_hosted_commands() {
     let r = Command::new(BIN).arg("version").output().unwrap();
     assert_eq!(code(&r), 0);
-    assert!(String::from_utf8_lossy(&r.stdout).contains("0.1.0-alpha.29"));
+    assert!(String::from_utf8_lossy(&r.stdout).contains("0.1.0-alpha.30"));
     let r = Command::new(BIN).arg("--help").output().unwrap();
     assert_eq!(code(&r), 0);
     assert!(String::from_utf8_lossy(&r.stdout).contains("verify-report"));

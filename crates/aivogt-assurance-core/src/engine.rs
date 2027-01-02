@@ -41,7 +41,7 @@ pub fn scan_repository(opts: &ScanOptions) -> AssuranceReport {
         .format(&Rfc3339)
         .expect("current UTC date is representable as RFC3339");
     let assessment_id = format!(
-        "vorhem-{}-{}",
+        "aivogt-{}-{}",
         opts.commit_sha.chars().take(12).collect::<String>(),
         now.unix_timestamp()
     );
@@ -215,21 +215,21 @@ fn mark_dependents_unverified(
     ctx.findings.clear();
     // Drop partial rule evidence rather than giving unused provisional items an
     // appearance of authoritative support. Retain the immutable subject evidence.
-    ctx.evidence.retain(|e| e.rule_id == "VORHEM-REPO-001");
+    ctx.evidence.retain(|e| e.rule_id == "AIVOGT-REPO-001");
     let dep_rules = [
-        ("VORHEM-REPO-002", Severity::Medium),
-        ("VORHEM-REPO-003", Severity::Low),
-        ("VORHEM-REPO-004", Severity::Medium),
-        ("VORHEM-REPO-005", Severity::Low),
-        ("VORHEM-REPO-006", Severity::Medium),
-        ("VORHEM-REPO-007", Severity::High),
-        ("VORHEM-REPO-008", Severity::High),
-        ("VORHEM-REPO-009", Severity::Medium),
-        ("VORHEM-REPO-010", Severity::High),
-        ("VORHEM-REPO-011", Severity::Medium),
-        ("VORHEM-REPO-012", Severity::Info),
-        ("VORHEM-REPO-015", Severity::High),
-        ("VORHEM-REPO-016", Severity::High),
+        ("AIVOGT-REPO-002", Severity::Medium),
+        ("AIVOGT-REPO-003", Severity::Low),
+        ("AIVOGT-REPO-004", Severity::Medium),
+        ("AIVOGT-REPO-005", Severity::Low),
+        ("AIVOGT-REPO-006", Severity::Medium),
+        ("AIVOGT-REPO-007", Severity::High),
+        ("AIVOGT-REPO-008", Severity::High),
+        ("AIVOGT-REPO-009", Severity::Medium),
+        ("AIVOGT-REPO-010", Severity::High),
+        ("AIVOGT-REPO-011", Severity::Medium),
+        ("AIVOGT-REPO-012", Severity::Info),
+        ("AIVOGT-REPO-015", Severity::High),
+        ("AIVOGT-REPO-016", Severity::High),
     ];
     for (rid, sev) in dep_rules {
         let ev = ctx.record_inventory_evidence(

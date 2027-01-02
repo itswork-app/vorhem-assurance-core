@@ -7,7 +7,7 @@ pub fn render_markdown(report: &AssuranceReport) -> String {
     let mut out = String::new();
 
     out.push_str("# AivoGT Assurance Report\n\n");
-    out.push_str("> **Notice:** This is a deterministic repository-scoped report (`VORHEM-PROFILE-GITHUB-REPOSITORY-v0.1`). It is **not** an ISO/IEC certificate, accredited conformity assessment, or certification mark. Independent third-party review status: `NOT_AVAILABLE` (solo-developer disclosure applies where self-assessed).\n\n");
+    out.push_str("> **Notice:** This is a deterministic repository-scoped report (`AIVOGT-PROFILE-GITHUB-REPOSITORY-v0.2`). It is **not** an ISO/IEC certificate, accredited conformity assessment, or certification mark. Independent third-party review status: `NOT_AVAILABLE` (solo-developer disclosure applies where self-assessed).\n\n");
 
     out.push_str("## 1. Assessment Identity & Integrity\n\n");
     out.push_str("| Field | Value |\n|---|---|\n");

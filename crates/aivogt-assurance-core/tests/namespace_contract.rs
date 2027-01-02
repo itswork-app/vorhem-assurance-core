@@ -22,7 +22,7 @@ impl Drop for Fixture {
 fn fixture() -> (Fixture, AssuranceReport) {
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let p = std::env::temp_dir().join(format!(
-        "vorhem_namespace_{}_{}",
+        "aivogt_namespace_{}_{}",
         std::process::id(),
         NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     ));
@@ -68,34 +68,35 @@ fn rehash_and_reject(mut value: Value) {
 #[test]
 fn registered_public_namespace_matches_generated_report_and_schema() {
     let (_fixture, report) = fixture();
-    assert_eq!(SCANNER_VERSION, "0.1.0-alpha.29");
-    assert_eq!(REPORT_SCHEMA_VERSION, "0.18.0");
-    assert_eq!(PROFILE_VERSION, "0.1.0");
-    assert_eq!(RULE_PACK_VERSION, "0.1.16");
-    assert_eq!(PROFILE_ID, "VORHEM-PROFILE-GITHUB-REPOSITORY-v0.1");
+    assert_eq!(SCANNER_VERSION, "0.1.0-alpha.30");
+    assert_eq!(REPORT_SCHEMA_VERSION, "0.19.0");
+    assert_eq!(PROFILE_VERSION, "0.2.0");
+    assert_eq!(RULE_PACK_VERSION, "0.1.17");
+    assert_eq!(PROFILE_ID, "AIVOGT-PROFILE-GITHUB-REPOSITORY-v0.2");
     assert_eq!(
         REPORT_SCHEMA_ID,
-        "urn:vorhem:assurance:schema:assurance-report:0.18"
+        "urn:aivogt:assurance:schema:assurance-report:0.19"
     );
     let schema: Value = serde_json::from_str(include_str!(
-        "../../../schemas/2020-12/assurance-report-0.18.schema.json"
+        "../../../schemas/2020-12/assurance-report-0.19.schema.json"
     ))
     .unwrap();
     assert_eq!(schema["$id"], REPORT_SCHEMA_ID);
+    assert_eq!(schema["title"], "AivoGT Assurance Report");
     let expected: BTreeSet<_> = (1..=12)
         .chain([15, 16])
-        .map(|n| format!("VORHEM-REPO-{n:03}"))
+        .map(|n| format!("AIVOGT-REPO-{n:03}"))
         .collect();
     let actual: BTreeSet<_> = report.rules.iter().map(|r| r.rule_id.clone()).collect();
     assert_eq!(actual, expected);
     assert_eq!(report.rules.len(), expected.len());
     assert_eq!(report.scope.profile_id, PROFILE_ID);
-    assert!(report.assessment.assessment_id.starts_with("vorhem-"));
+    assert!(report.assessment.assessment_id.starts_with("aivogt-"));
     assert!(!report.evidence.is_empty());
     assert!(report
         .evidence
         .iter()
-        .all(|e| expected.contains(&e.rule_id) && e.collector.id == "vorhem-git-collector"));
+        .all(|e| expected.contains(&e.rule_id) && e.collector.id == "aivogt-git-collector"));
     assert!(report.evidence.iter().any(|e| e.parser.is_some()));
     let raw = serde_json::to_string(&report).unwrap();
     assert_eq!(validate_report_str(&raw).unwrap(), report);
@@ -114,9 +115,9 @@ fn namespace_and_version_mismatches_fail_even_with_recomputed_digest() {
     rehash_and_reject(wrong);
     for invalid in [
         "OTHER-REPO-001",
-        "VORHEM-REPO-013",
-        "VORHEM-REPO-014",
-        "VORHEM-REPO-999",
+        "AIVOGT-REPO-013",
+        "AIVOGT-REPO-014",
+        "AIVOGT-REPO-999",
     ] {
         let mut wrong = base.clone();
         wrong["rules"][0]["rule_id"] = invalid.into();
@@ -138,4 +139,16 @@ fn namespace_and_version_mismatches_fail_even_with_recomputed_digest() {
     let mut wrong = base.clone();
     wrong["evidence"][parser_idx]["parser"]["id"] = "other-parser".into();
     rehash_and_reject(wrong);
+}
+
+#[test]
+fn legacy_report_schema_and_rule_namespace_rejected() {
+    let (_fixture, report) = fixture();
+    let mut v = serde_json::to_value(&report).unwrap();
+    v["schema_version"] = "0.18.0".into();
+    let errors = validate_report_str(&v.to_string()).unwrap_err();
+    assert!(format!("{errors:?}").contains("rescan the original immutable subject"));
+    let mut v = serde_json::to_value(&report).unwrap();
+    v["rules"][0]["rule_id"] = "VORHEM-REPO-001".into();
+    rehash_and_reject(v);
 }

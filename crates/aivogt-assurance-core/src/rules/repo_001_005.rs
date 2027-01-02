@@ -13,13 +13,13 @@ use crate::parsers::toml_profile::{
 use crate::parsers::yaml_safe::parse_yaml_without_tags;
 use std::collections::{BTreeMap, HashSet};
 
-/// VORHEM-REPO-001: Immutable repository subject binding.
+/// AIVOGT-REPO-001: Immutable repository subject binding.
 pub fn eval_repo_001(
     ctx: &mut EvalContext<'_>,
     subject_bound: bool,
     error_detail: Option<&str>,
 ) -> RuleResult {
-    let rule_id = "VORHEM-REPO-001";
+    let rule_id = "AIVOGT-REPO-001";
     let mut facts = BTreeMap::new();
     facts.insert(
         "provider".to_string(),
@@ -85,9 +85,9 @@ fn has_excluded_direct_candidate(ctx: &EvalContext<'_>, candidates: &[&str]) -> 
     })
 }
 
-/// VORHEM-REPO-002: Security policy file presence (`SECURITY.md`, `.github/SECURITY.md`, `docs/SECURITY.md`).
+/// AIVOGT-REPO-002: Security policy file presence (`SECURITY.md`, `.github/SECURITY.md`, `docs/SECURITY.md`).
 pub fn eval_repo_002(ctx: &mut EvalContext<'_>) -> RuleResult {
-    let rule_id = "VORHEM-REPO-002";
+    let rule_id = "AIVOGT-REPO-002";
     let candidates = ["SECURITY.md", ".github/SECURITY.md", "docs/SECURITY.md"];
     let mut refs = Vec::new();
     let mut readable_count = 0usize;
@@ -164,7 +164,7 @@ pub fn eval_repo_002(ctx: &mut EvalContext<'_>) -> RuleResult {
                     Some(content_sha256),
                     Some(byte_length),
                     Some(ToolIdentity {
-                        id: "vorhem-utf8-reader".to_string(),
+                        id: "aivogt-utf8-reader".to_string(),
                         version: SCANNER_VERSION.to_string(),
                     }),
                     ParserStatus::Success,
@@ -219,7 +219,7 @@ pub fn eval_repo_002(ctx: &mut EvalContext<'_>) -> RuleResult {
                     None,
                     entry.byte_length,
                     Some(ToolIdentity {
-                        id: "vorhem-utf8-reader".to_string(),
+                        id: "aivogt-utf8-reader".to_string(),
                         version: SCANNER_VERSION.to_string(),
                     }),
                     ParserStatus::LimitExceeded,
@@ -246,7 +246,7 @@ pub fn eval_repo_002(ctx: &mut EvalContext<'_>) -> RuleResult {
                     None,
                     entry.byte_length,
                     Some(ToolIdentity {
-                        id: "vorhem-utf8-reader".to_string(),
+                        id: "aivogt-utf8-reader".to_string(),
                         version: SCANNER_VERSION.to_string(),
                     }),
                     ParserStatus::Failed,
@@ -342,9 +342,9 @@ pub fn eval_repo_002(ctx: &mut EvalContext<'_>) -> RuleResult {
     }
 }
 
-/// VORHEM-REPO-003: CODEOWNERS presence and basic syntax.
+/// AIVOGT-REPO-003: CODEOWNERS presence and basic syntax.
 pub fn eval_repo_003(ctx: &mut EvalContext<'_>) -> RuleResult {
-    let rule_id = "VORHEM-REPO-003";
+    let rule_id = "AIVOGT-REPO-003";
     let candidates = ["CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS"];
 
     if ctx.has_case_collision_for_candidates(&candidates) {
@@ -490,7 +490,7 @@ pub fn eval_repo_003(ctx: &mut EvalContext<'_>) -> RuleResult {
                     Some(content_sha256),
                     Some(byte_length),
                     Some(ToolIdentity {
-                        id: "vorhem-codeowners-parser".to_string(),
+                        id: "aivogt-codeowners-parser".to_string(),
                         version: SCANNER_VERSION.to_string(),
                     }),
                     parser_status,
@@ -519,7 +519,7 @@ pub fn eval_repo_003(ctx: &mut EvalContext<'_>) -> RuleResult {
                     None,
                     entry.byte_length,
                     Some(ToolIdentity {
-                        id: "vorhem-codeowners-parser".to_string(),
+                        id: "aivogt-codeowners-parser".to_string(),
                         version: SCANNER_VERSION.to_string(),
                     }),
                     ParserStatus::Failed,
@@ -668,7 +668,7 @@ fn cargo_manifest_proof(
         hash,
         byte_length,
         Some(ToolIdentity {
-            id: "vorhem-toml-parser".into(),
+            id: "aivogt-toml-parser".into(),
             version: SCANNER_VERSION.into(),
         }),
         status,
@@ -713,19 +713,22 @@ fn prove_cargo_root_attribution(
     root_ok && member_ok
 }
 
-const JS_LOCK_NAMES: [&str; 4] = [
+const JS_LOCK_NAMES: [&str; 6] = [
     "package-lock.json",
     "npm-shrinkwrap.json",
     "pnpm-lock.yaml",
     "yarn.lock",
+    "bun.lock",
+    "bun.lockb",
 ];
-const JS_CONFIG_NAMES: [&str; 6] = [
+const JS_CONFIG_NAMES: [&str; 7] = [
     ".npmrc",
     ".yarnrc",
     ".yarnrc.yml",
     "pnpm-workspace.yaml",
     ".pnpmfile.cjs",
     "pnpmfile.cjs",
+    "bunfig.toml",
 ];
 
 struct AttributionPaths {
@@ -800,9 +803,9 @@ fn js_manifest_proof(
         byte_length,
         Some(ToolIdentity {
             id: if workspace_yaml {
-                "vorhem-yaml-safe"
+                "aivogt-yaml-safe"
             } else {
-                "vorhem-json-strict"
+                "aivogt-json-strict"
             }
             .into(),
             version: SCANNER_VERSION.into(),
@@ -858,6 +861,7 @@ fn prove_js_root_attribution(
         "package-lock.json" => "npm",
         "yarn.lock" => "yarn",
         "pnpm-lock.yaml" => "pnpm",
+        "bun.lock" | "bun.lockb" => "bun",
         _ => return false,
     };
     let Some(root) = ctx.inventory.entries_by_path.get("package.json").cloned() else {
@@ -995,7 +999,7 @@ fn dart_yaml_proof(
         hash,
         byte_length,
         Some(ToolIdentity {
-            id: "vorhem-yaml-safe".into(),
+            id: "aivogt-yaml-safe".into(),
             version: SCANNER_VERSION.into(),
         }),
         status,
@@ -1013,9 +1017,9 @@ fn dart_yaml_proof(
     (verified, ev)
 }
 
-/// VORHEM-REPO-004: Dependency lockfile coverage across detected ecosystems.
+/// AIVOGT-REPO-004: Dependency lockfile coverage across detected ecosystems.
 pub fn eval_repo_004(ctx: &mut EvalContext<'_>) -> RuleResult {
-    let rule_id = "VORHEM-REPO-004";
+    let rule_id = "AIVOGT-REPO-004";
     if !ctx.inventory.discovery_complete {
         let ev = ctx.record_inventory_evidence(
             rule_id,
@@ -1173,6 +1177,8 @@ pub fn eval_repo_004(ctx: &mut EvalContext<'_>) -> RuleResult {
                         join("npm-shrinkwrap.json"),
                         join("pnpm-lock.yaml"),
                         join("yarn.lock"),
+                        join("bun.lock"),
+                        join("bun.lockb"),
                     ],
                 ),
                 "cargo" => (true, vec![join("Cargo.lock")]),
@@ -1244,7 +1250,7 @@ pub fn eval_repo_004(ctx: &mut EvalContext<'_>) -> RuleResult {
                         hash,
                         byte_length,
                         Some(ToolIdentity {
-                            id: "vorhem-toml-parser".into(),
+                            id: "aivogt-toml-parser".into(),
                             version: SCANNER_VERSION.into(),
                         }),
                         status,
@@ -1267,6 +1273,37 @@ pub fn eval_repo_004(ctx: &mut EvalContext<'_>) -> RuleResult {
                 continue;
             }
 
+            // New Bun candidates are only affirmative when the exact regular
+            // lock path is unambiguous. Legacy binary bun.lockb is presence-only.
+            if *eco_id == "npm_family"
+                && ["bun.lock", "bun.lockb"]
+                    .iter()
+                    .any(|n| attribution_path_present(&attribution_paths, &join(n)))
+                && (JS_LOCK_NAMES
+                    .iter()
+                    .filter(|n| attribution_path_present(&attribution_paths, &join(n)))
+                    .count()
+                    != 1
+                    || ["bun.lock", "bun.lockb"].iter().any(|n| {
+                        let p = join(n);
+                        attribution_path_present(&attribution_paths, &p)
+                            && (ctx.has_case_collision(&p)
+                                || attribution_paths.excluded.contains(&p.to_ascii_lowercase())
+                                || !ctx.inventory.entries_by_path.contains_key(&p))
+                    }))
+            {
+                unresolved_count += 1;
+                refs.push(ctx.record_inventory_evidence(
+                    rule_id,
+                    EvidenceDisposition::Insufficient,
+                    vec!["Bun lockfile candidate is ambiguous or excluded.".into()],
+                    BTreeMap::from([(
+                        "manifest_path".into(),
+                        FactValue::String(entry.path.clone()),
+                    )]),
+                ));
+                continue;
+            }
             let matched_lock = expected_locks
                 .iter()
                 .find_map(|lp| ctx.inventory.entries_by_path.get(lp).cloned());
@@ -1301,9 +1338,15 @@ pub fn eval_repo_004(ctx: &mut EvalContext<'_>) -> RuleResult {
                 && *eco_id == "npm_family"
                 && !dir.is_empty()
             {
-                if let Some(root_lock) = ["pnpm-lock.yaml", "yarn.lock", "package-lock.json"]
-                    .iter()
-                    .find_map(|p| ctx.inventory.entries_by_path.get(*p).cloned())
+                if let Some(root_lock) = [
+                    "pnpm-lock.yaml",
+                    "yarn.lock",
+                    "package-lock.json",
+                    "bun.lock",
+                    "bun.lockb",
+                ]
+                .iter()
+                .find_map(|p| ctx.inventory.entries_by_path.get(*p).cloned())
                 {
                     if !prove_js_root_attribution(
                         ctx,
@@ -1345,7 +1388,11 @@ pub fn eval_repo_004(ctx: &mut EvalContext<'_>) -> RuleResult {
                         || (*eco_id == "npm_family"
                             && matches!(
                                 lock_entry.path.as_str(),
-                                "package-lock.json" | "yarn.lock" | "pnpm-lock.yaml"
+                                "package-lock.json"
+                                    | "yarn.lock"
+                                    | "pnpm-lock.yaml"
+                                    | "bun.lock"
+                                    | "bun.lockb"
                             )))
                 {
                     facts.insert(
@@ -1477,15 +1524,15 @@ pub fn eval_repo_004(ctx: &mut EvalContext<'_>) -> RuleResult {
             &rule,
             "Missing dependency lockfile(s)",
             "Supported dependency manifest(s) were detected in complete inventory without corresponding lockfiles.",
-            "Generate and commit the required lockfiles (e.g., Cargo.lock, package-lock.json, pnpm-lock.yaml, yarn.lock, poetry.lock, go.sum; Pub application lockfiles require separate purpose and resolution review).",
+            "Generate and commit the required lockfiles (e.g., Cargo.lock, package-lock.json, pnpm-lock.yaml, yarn.lock, bun.lock, poetry.lock, go.sum; Pub application lockfiles require separate purpose and resolution review).",
         );
         rule
     }
 }
 
-/// VORHEM-REPO-005: Dependabot configuration presence and parseability.
+/// AIVOGT-REPO-005: Dependabot configuration presence and parseability.
 pub fn eval_repo_005(ctx: &mut EvalContext<'_>) -> RuleResult {
-    let rule_id = "VORHEM-REPO-005";
+    let rule_id = "AIVOGT-REPO-005";
     let candidates = [".github/dependabot.yml", ".github/dependabot.yaml"];
 
     if ctx.has_case_collision_for_candidates(&candidates) {
@@ -1607,7 +1654,7 @@ pub fn eval_repo_005(ctx: &mut EvalContext<'_>) -> RuleResult {
                     Some(content_sha256),
                     Some(byte_length),
                     Some(ToolIdentity {
-                        id: "vorhem-yaml-safe".to_string(),
+                        id: "aivogt-yaml-safe".to_string(),
                         version: SCANNER_VERSION.to_string(),
                     }),
                     parsed.status,
@@ -1730,7 +1777,7 @@ pub fn eval_repo_005(ctx: &mut EvalContext<'_>) -> RuleResult {
                 Some(content_sha256),
                 Some(byte_length),
                 Some(ToolIdentity {
-                    id: "vorhem-yaml-safe".to_string(),
+                    id: "aivogt-yaml-safe".to_string(),
                     version: SCANNER_VERSION.to_string(),
                 }),
                 ParserStatus::Success,
@@ -1788,7 +1835,7 @@ pub fn eval_repo_005(ctx: &mut EvalContext<'_>) -> RuleResult {
                 None,
                 entry.byte_length,
                 Some(ToolIdentity {
-                    id: "vorhem-yaml-safe".to_string(),
+                    id: "aivogt-yaml-safe".to_string(),
                     version: SCANNER_VERSION.to_string(),
                 }),
                 ParserStatus::Failed,

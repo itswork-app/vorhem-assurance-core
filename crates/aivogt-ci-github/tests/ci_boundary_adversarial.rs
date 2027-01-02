@@ -267,7 +267,7 @@ fn happy_bundle_json() -> Value {
         Some("success"),
     );
     json!({
-        "bundle_version": "0.1.0",
+        "bundle_version": "0.2.0",
         "source_declaration": "unauthenticated-exported-github-api-json",
         "repository_response": repo_json(REPO_ID, REPO_NAME, false),
         "runs_pages": [{"page": 1, "total_count": 1, "workflow_runs": [run.clone()]}],
@@ -408,7 +408,7 @@ fn multi_page_live_observation_and_unauthenticated_import_distinction() {
 
     // Same data as unauthenticated imported JSON MUST stay UNVERIFIED.
     let bundle = json!({
-        "bundle_version": "0.1.0",
+        "bundle_version": "0.2.0",
         "source_declaration": "unauthenticated-exported-github-api-json",
         "repository_response": repo_json(REPO_ID, REPO_NAME, false),
         "runs_pages": [
@@ -983,8 +983,8 @@ fn rejects_missing_data_duplicates_and_ambiguous_runs() {
 
     // 7. Duplicate JSON keys rejected by strict JSON parser.
     let raw = happy_bundle_json().to_string().replacen(
-        r#""bundle_version":"0.1.0""#,
-        r#""bundle_version":"0.1.0","bundle_version":"0.1.0""#,
+        r#""bundle_version":"0.2.0""#,
+        r#""bundle_version":"0.2.0","bundle_version":"0.2.0""#,
         1,
     );
     assert_eq!(
@@ -2236,4 +2236,31 @@ fn p3c2c_pinning_preserves_collection_and_identity_guards() {
         &base_request(),
         Some(CiError::RunIdMismatch),
     );
+}
+
+#[test]
+fn legacy_ci_contract_rejected_even_with_recomputed_digest() {
+    let mut bundle = happy_bundle_json();
+    let mut record = import_github_ci_bundle(
+        &bundle.to_string(),
+        &base_request(),
+        &CiEvidenceLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        record.contract_id,
+        "urn:aivogt:assurance:ci-evidence:github-actions:0.2"
+    );
+    assert_eq!(record.contract_version, "0.2.0");
+    record.contract_id = "urn:vorhem:assurance:ci-evidence:github-actions:0.1".to_owned();
+    record.contract_version = "0.1.0".to_owned();
+    record.evidence_digest = aivogt_ci_github::model::compute_evidence_digest(&record).unwrap();
+    assert!(verify_ci_evidence_str(&serde_json::to_string(&record).unwrap()).is_err());
+    bundle["bundle_version"] = "0.1.0".into();
+    assert!(import_github_ci_bundle(
+        &bundle.to_string(),
+        &base_request(),
+        &CiEvidenceLimits::default()
+    )
+    .is_err());
 }

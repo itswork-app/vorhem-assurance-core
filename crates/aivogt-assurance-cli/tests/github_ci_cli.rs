@@ -25,7 +25,7 @@ impl Drop for TempDir {
 impl TempDir {
     fn new() -> Self {
         let p = std::env::temp_dir().join(format!(
-            "vorhem_ci_cli_{}_{}",
+            "aivogt_ci_cli_{}_{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
@@ -80,7 +80,7 @@ fn valid_bundle() -> Value {
         }
     ]);
     json!({
-        "bundle_version": "0.1.0",
+        "bundle_version": "0.2.0",
         "source_declaration": "unauthenticated-exported-github-api-json",
         "repository_response": {
             "id": REPO_ID,
@@ -273,7 +273,7 @@ fn cli_adversarial_exit_codes_and_symlink_rejection() {
             "--require-job",
             "oss-foundation",
             "--token-env",
-            "VORHEM_NONEXISTENT_TOKEN_VAR_FOR_TEST",
+            "AIVOGT_NONEXISTENT_TOKEN_VAR_FOR_TEST",
         ])
         .output()
         .unwrap();

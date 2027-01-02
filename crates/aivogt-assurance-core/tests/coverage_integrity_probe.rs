@@ -20,7 +20,7 @@ impl Drop for Fixture {
 impl Fixture {
     fn new() -> Self {
         let p = std::env::temp_dir().join(format!(
-            "vorhem_coverage_{}_{}",
+            "aivogt_coverage_{}_{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));

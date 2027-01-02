@@ -33,14 +33,14 @@ impl Profile {
     }
     fn rule(self) -> &'static str {
         match self {
-            Self::Docker => "VORHEM-REPO-015",
-            Self::Iac => "VORHEM-REPO-016",
+            Self::Docker => "AIVOGT-REPO-015",
+            Self::Iac => "AIVOGT-REPO-016",
         }
     }
     fn parser(self) -> &'static str {
         match self {
-            Self::Docker => "vorhem-dockerfile-parser",
-            Self::Iac => "vorhem-iac-parser",
+            Self::Docker => "aivogt-dockerfile-parser",
+            Self::Iac => "aivogt-iac-parser",
         }
     }
     fn reason(self, outcome: RuleOutcome) -> &'static str {

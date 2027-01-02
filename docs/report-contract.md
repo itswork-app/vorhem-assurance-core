@@ -8,35 +8,35 @@ The AivoGT brand migration does not change protocol identifiers, registered rule
 
 | Component | Identifier / version |
 |---|---|
-| Rust package | `aivogt-assurance-core` (0.1.0-alpha.29) |
-| Report schema | `urn:vorhem:assurance:schema:assurance-report:0.18` (0.18.0) |
-| Repository profile | `VORHEM-PROFILE-GITHUB-REPOSITORY-v0.1` (0.1.0) |
-| Rule pack | 0.1.16 |
-| Individual rule definitions | 0.1.0 except Rules 002/003/005/009/010/012/016: 0.1.1; 007/008/011: 0.1.2; Rule 015: 0.1.3; Rule 006: 0.1.5; Rule 004: 0.1.6 |
+| Rust package | `aivogt-assurance-core` (0.1.0-alpha.30) |
+| Report schema | `urn:aivogt:assurance:schema:assurance-report:0.19` (0.19.0) |
+| Repository profile | `AIVOGT-PROFILE-GITHUB-REPOSITORY-v0.2` (0.2.0) |
+| Rule pack | 0.1.17 |
+| Individual rule definitions | 0.1.0 except Rules 002/003/005/009/010/012/016: 0.1.1; 007/008/011: 0.1.2; Rule 015: 0.1.3; Rule 006: 0.1.6; Rule 004: 0.1.7 |
 | Integrity digest | `sha-256+jcs-projection-v1` |
 
-The profile, rule pack and schema have independent versions. Schema 0.18.0 (rule pack 0.1.16) is incompatible with earlier candidate schemas 0.1.0 through 0.17.0; adds bounded Dart/Pub and direct Flutter/Dart test declarations: it retains complete rule claims, distinct-path coverage and retains typed TOML evidence, Cargo workspace correction and retains strict JSON and bounded pnpm YAML workspace attribution, and denies excluded case-alias Cargo root lock attribution; adds direct excluded policy/ownership candidate handling and unsupported CODEOWNERS pattern rejection and conservative Dependabot/CI declaration proof; adds typed token permission scopes and conservative literal action reference attribution; adds typed checkout input and privileged trigger declarations, plus accepted-only failure claim evidence for workflow rules 007–010; adds conservative Dockerfile USER classification, direct guidance candidate attribution and accepted-only mixed FAIL evidence for 015; adds bounded direct container hygiene and typed IaC declaration checks. Rescan older reports; no silent compatibility path. Never silently relabel a report from another namespace: rescan the original immutable repository subject using this library. The candidate report schema rejects unknown rule identities, nonmatching profile/rule-pack versions and unknown evidence collector/parser identities. Every report contains exactly one result for each registered rule, each citing evidence. Every FAIL/PARTIAL result has at least one corresponding finding whose severity and evidence reference set match the rule. A completed assessment cannot include unverified results, collection errors or additional exclusions; incomplete, failed or cancelled assessments cannot authorize dependent results. Immutable subject binding must be PASS or UNVERIFIED and its evidence must contain consistent subject, commit and binding facts. PASS cannot rely on failed, partial, unsupported or resource-limited parsing. These are internal consistency checks, not verification of the actual source bytes or proof the claimed evidence is true. The scanner version records the producing package version, not a trust claim. Verify with the full `validate_report_str` entry point: strict JSON, embedded offline schema, typed report and semantic/digest checks. A valid digest is consistency evidence, not a signature or proof of a verdict's truth.
+The profile, rule pack and schema have independent versions. Schema 0.19.0 (rule pack 0.1.17) is incompatible with earlier candidate schemas 0.1.0 through 0.18.0; adds bounded Dart/Pub and direct Flutter/Dart test declarations: it retains complete rule claims, distinct-path coverage and retains typed TOML evidence, Cargo workspace correction and retains strict JSON and bounded pnpm YAML workspace attribution, and denies excluded case-alias Cargo root lock attribution; adds direct excluded policy/ownership candidate handling and unsupported CODEOWNERS pattern rejection and conservative Dependabot/CI declaration proof; adds typed token permission scopes and conservative literal action reference attribution; adds typed checkout input and privileged trigger declarations, plus accepted-only failure claim evidence for workflow rules 007–010; adds conservative Dockerfile USER classification, direct guidance candidate attribution and accepted-only mixed FAIL evidence for 015; adds bounded direct container hygiene and typed IaC declaration checks. Rescan older reports; no silent compatibility path. Never silently relabel a report from another namespace: rescan the original immutable repository subject using this library. The candidate report schema rejects unknown rule identities, nonmatching profile/rule-pack versions and unknown evidence collector/parser identities. Every report contains exactly one result for each registered rule, each citing evidence. Every FAIL/PARTIAL result has at least one corresponding finding whose severity and evidence reference set match the rule. A completed assessment cannot include unverified results, collection errors or additional exclusions; incomplete, failed or cancelled assessments cannot authorize dependent results. Immutable subject binding must be PASS or UNVERIFIED and its evidence must contain consistent subject, commit and binding facts. PASS cannot rely on failed, partial, unsupported or resource-limited parsing. These are internal consistency checks, not verification of the actual source bytes or proof the claimed evidence is true. The scanner version records the producing package version, not a trust claim. Verify with the full `validate_report_str` entry point: strict JSON, embedded offline schema, typed report and semantic/digest checks. A valid digest is consistency evidence, not a signature or proof of a verdict's truth.
 
 ## Registered rules
 
 | ID | Static repository observation |
 |---|---|
-| VORHEM-REPO-001 | Immutable subject binding |
-| VORHEM-REPO-002 | Security policy presence |
-| VORHEM-REPO-003 | CODEOWNERS presence and syntax |
-| VORHEM-REPO-004 | Dependency lockfile coverage |
-| VORHEM-REPO-005 | Dependabot configuration |
-| VORHEM-REPO-006 | CI workflow and test-command declaration |
-| VORHEM-REPO-007 | Explicit workflow token permissions |
-| VORHEM-REPO-008 | Third-party action immutable pinning |
-| VORHEM-REPO-009 | Checkout credential persistence |
-| VORHEM-REPO-010 | Privileged workflow trigger signal |
-| VORHEM-REPO-011 | Container non-root declaration |
-| VORHEM-REPO-012 | README and contribution guidance |
-| VORHEM-REPO-015 | Container image pinning and build hygiene |
-| VORHEM-REPO-016 | Infrastructure/deployment configuration safety |
+| AIVOGT-REPO-001 | Immutable subject binding |
+| AIVOGT-REPO-002 | Security policy presence |
+| AIVOGT-REPO-003 | CODEOWNERS presence and syntax |
+| AIVOGT-REPO-004 | Dependency lockfile coverage |
+| AIVOGT-REPO-005 | Dependabot configuration |
+| AIVOGT-REPO-006 | CI workflow and test-command declaration |
+| AIVOGT-REPO-007 | Explicit workflow token permissions |
+| AIVOGT-REPO-008 | Third-party action immutable pinning |
+| AIVOGT-REPO-009 | Checkout credential persistence |
+| AIVOGT-REPO-010 | Privileged workflow trigger signal |
+| AIVOGT-REPO-011 | Container non-root declaration |
+| AIVOGT-REPO-012 | README and contribution guidance |
+| AIVOGT-REPO-015 | Container image pinning and build hygiene |
+| AIVOGT-REPO-016 | Infrastructure/deployment configuration safety |
 
-No rules are reserved implicitly by matching a numeric pattern. Rules 013 and 014 are not registered. Evidence tools are `vorhem-git-collector`, `vorhem-codeowners-parser`, `vorhem-dockerfile-parser`, `vorhem-iac-parser`, `vorhem-utf8-reader`, `vorhem-yaml-safe`, and `vorhem-toml-parser`. A null parser is permitted when parsing is not required.
+No rules are reserved implicitly by matching a numeric pattern. Rules 013 and 014 are not registered. Evidence tools are `aivogt-git-collector`, `aivogt-codeowners-parser`, `aivogt-dockerfile-parser`, `aivogt-iac-parser`, `aivogt-utf8-reader`, `aivogt-yaml-safe`, and `aivogt-toml-parser`. A null parser is permitted when parsing is not required.
 
 ### Rules 002–003 direct candidates
 The presence-only security policy rule accepts readable UTF-8 at a canonical path, including empty content, but does not attest actual disclosure effectiveness. The CODEOWNERS rule evaluates a limited syntax subset, not path matching or owner validity. Excluded tracked canonical or case-alias candidates (including symlinks) make selection UNVERIFIED, even when a different readable candidate exists; unrelated exclusions do not affect the rules. CODEOWNERS negation, bracket-range forms and escaped leading hash patterns are outside the supported syntax (see https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners). A file with only unsupported or invalid entries is UNVERIFIED; supported entries mixed with unsupported entries yield PARTIAL. No live GitHub owner or permission validation is claimed.
@@ -88,3 +88,6 @@ A repository-root package-lock.json or yarn.lock may cover a nested package.json
 016 recognizes exact Compose default names and dot-qualified override names with .yaml/.yml, Kubernetes workload manifests under the root k8s/ or kubernetes/ directories, .tf files and vercel.json. Compose positive inspection is limited to typed service privileged declarations, Kubernetes to direct supported Pod/template container (including init/ephemeral) security contexts and pod-level runAsUser; explicit true privilege/escalation or numeric UID zero is a declaration failure, not a claim of effective container identity. Omitted/default fields do not establish runtime hardening. Duplicate keys, aliases, explicit tags, multiple documents, unresolved values and unsupported workload kinds cannot establish PASS. No external include or extends resolution. Terraform uses a bounded literal AWS security group resource subset: inline ingress blocks, aws_security_group_rule with literal ingress type and aws_vpc_security_group_ingress_rule; direct literal 0.0.0.0/0 CIDR is a failure only in recognized ingress scope, not egress or comments. Unsupported constructs, dynamic values, incomplete syntax or unrelated resource kinds are unresolved; this is not the complete HCL or provider schema and does not claim every ingress pattern is covered. Vercel is an applicable but unsupported manifest (UNVERIFIED). Case-alias/excluded or ambiguous candidates invalidate coverage. Rule FAIL may establish one direct signal despite another unresolved supported declaration; only accepted evidence is cited, with unresolved facts null and explicit limitations. No build, shell, provider, cloud or cluster execution.
 
 References: https://docs.docker.com/reference/dockerfile/ ; https://docs.docker.com/reference/compose-file/services/#privileged ; https://kubernetes.io/docs/tasks/configure-pod-container/security-context/ ; https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group ; https://developer.hashicorp.com/terraform/language/syntax/configuration .
+
+### Alpha.30 AIVOGT and Bun boundary
+Historical VORHEM reports through schema 0.18 are incompatible; rescan the original immutable subject. Rule 004 v0.1.7 recognizes canonical same-directory bun.lock and legacy bun.lockb as presence-only metadata; ambiguous mixed locks and excluded/case aliases are UNVERIFIED. Root Bun lock attribution uses strictly parsed named root/leaf manifests, explicit literal workspaces, compatible packageManager (if explicitly declared, Bun admits only a stable exact MAJOR.MINOR.PATCH pin of three unsigned decimal u64 components without leading zeroes; ranges, tags and prerelease/build suffixes remain UNVERIFIED), one root lock, and no intervening manifest or supported config (including bunfig.toml). No binary or text lock parsing, glob resolution or package manager execution is claimed. Dart libraries without lock remain UNVERIFIED, not forced to generate a lock. Rule 006 v0.1.6 recognizes the exact literal commands bun test and bun run test (no arguments in this bounded subset); declarations do not prove execution, coverage or a configured script. Reference: https://bun.sh/docs/install/lockfile and https://bun.sh/docs/install/workspaces and https://bun.sh/docs/cli/test.

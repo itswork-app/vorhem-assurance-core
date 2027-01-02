@@ -18,7 +18,7 @@ impl Drop for Fixture {
 }
 fn scan(pyproject: &str, lock: bool, cargo: bool) -> AssuranceReport {
     let p = std::env::temp_dir().join(format!(
-        "vorhem_poetry_{}_{}",
+        "aivogt_poetry_{}_{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
@@ -73,7 +73,7 @@ fn scan(pyproject: &str, lock: bool, cargo: bool) -> AssuranceReport {
 fn outcome(r: &AssuranceReport) -> RuleOutcome {
     r.rules
         .iter()
-        .find(|x| x.rule_id == "VORHEM-REPO-004")
+        .find(|x| x.rule_id == "AIVOGT-REPO-004")
         .unwrap()
         .outcome
 }
@@ -164,19 +164,19 @@ fn genuine_poetry_lock_is_pass_and_classification_has_content_evidence() {
     let rule = r
         .rules
         .iter()
-        .find(|rule| rule.rule_id == "VORHEM-REPO-004")
+        .find(|rule| rule.rule_id == "AIVOGT-REPO-004")
         .unwrap();
-    assert_eq!(rule.rule_version, "0.1.6");
+    assert_eq!(rule.rule_version, "0.1.7");
     assert!(r
         .evidence
         .iter()
-        .filter(|ev| ev.rule_id == "VORHEM-REPO-004")
-        .all(|ev| ev.rule_version == "0.1.6"));
+        .filter(|ev| ev.rule_id == "AIVOGT-REPO-004")
+        .all(|ev| ev.rule_version == "0.1.7"));
     let mut forged = r.clone();
     forged
         .rules
         .iter_mut()
-        .find(|rule| rule.rule_id == "VORHEM-REPO-004")
+        .find(|rule| rule.rule_id == "AIVOGT-REPO-004")
         .unwrap()
         .rule_version = "0.1.0".into();
     forged.assessment.manifest_digest =
@@ -184,7 +184,7 @@ fn genuine_poetry_lock_is_pass_and_classification_has_content_evidence() {
     assert!(validate_report_str(&serde_json::to_string(&forged).unwrap()).is_err());
 
     assert!(
-        r.evidence.iter().any(|e| e.rule_id == "VORHEM-REPO-004"
+        r.evidence.iter().any(|e| e.rule_id == "AIVOGT-REPO-004"
             && e.source_locator.path.as_deref() == Some("pyproject.toml")
             && e.content_sha256.is_some()),
         "classification proof missing raw manifest hash"

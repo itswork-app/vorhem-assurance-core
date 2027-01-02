@@ -58,7 +58,7 @@ pub fn validate_report_semantics(
         )
     {
         for (idx, rule) in report.rules.iter().enumerate() {
-            if rule.rule_id != "VORHEM-REPO-001" && rule.outcome != RuleOutcome::Unverified {
+            if rule.rule_id != "AIVOGT-REPO-001" && rule.outcome != RuleOutcome::Unverified {
                 errors.push(ValidationDiagnostic::new(ErrorCode::SemanticValidationError, format!("$.rules[{idx}].outcome"), "dependent verdict must be UNVERIFIED when assessment or discovery is incomplete"));
             }
         }
@@ -203,20 +203,20 @@ pub fn validate_report_semantics(
     }
 
     const REGISTERED: [&str; 14] = [
-        "VORHEM-REPO-001",
-        "VORHEM-REPO-002",
-        "VORHEM-REPO-003",
-        "VORHEM-REPO-004",
-        "VORHEM-REPO-005",
-        "VORHEM-REPO-006",
-        "VORHEM-REPO-007",
-        "VORHEM-REPO-008",
-        "VORHEM-REPO-009",
-        "VORHEM-REPO-010",
-        "VORHEM-REPO-011",
-        "VORHEM-REPO-012",
-        "VORHEM-REPO-015",
-        "VORHEM-REPO-016",
+        "AIVOGT-REPO-001",
+        "AIVOGT-REPO-002",
+        "AIVOGT-REPO-003",
+        "AIVOGT-REPO-004",
+        "AIVOGT-REPO-005",
+        "AIVOGT-REPO-006",
+        "AIVOGT-REPO-007",
+        "AIVOGT-REPO-008",
+        "AIVOGT-REPO-009",
+        "AIVOGT-REPO-010",
+        "AIVOGT-REPO-011",
+        "AIVOGT-REPO-012",
+        "AIVOGT-REPO-015",
+        "AIVOGT-REPO-016",
     ];
     if rule_map.len() != REGISTERED.len() || REGISTERED.iter().any(|id| !rule_map.contains_key(id))
     {
@@ -227,7 +227,7 @@ pub fn validate_report_semantics(
         ));
     }
 
-    if let Some(binding) = rule_map.get("VORHEM-REPO-001") {
+    if let Some(binding) = rule_map.get("AIVOGT-REPO-001") {
         let pass = binding.outcome == RuleOutcome::Pass;
         if !matches!(binding.outcome, RuleOutcome::Pass | RuleOutcome::Unverified) {
             errors.push(ValidationDiagnostic::new(
@@ -243,7 +243,7 @@ pub fn validate_report_semantics(
             ) || report
                 .rules
                 .iter()
-                .any(|r| r.rule_id != "VORHEM-REPO-001" && r.outcome != RuleOutcome::Unverified))
+                .any(|r| r.rule_id != "AIVOGT-REPO-001" && r.outcome != RuleOutcome::Unverified))
         {
             errors.push(ValidationDiagnostic::new(
                 ErrorCode::SemanticValidationError,

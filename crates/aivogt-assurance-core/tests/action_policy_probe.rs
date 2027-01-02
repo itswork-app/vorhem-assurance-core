@@ -18,7 +18,7 @@ impl Drop for Fixture {
 }
 fn scan(files: &[(&str, &str)]) -> AssuranceReport {
     let f = Fixture(std::env::temp_dir().join(format!(
-        "vorhem_action_policy_{}_{}",
+        "aivogt_action_policy_{}_{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     )));
@@ -71,8 +71,8 @@ fn outcome(r: &AssuranceReport, id: &str) -> RuleOutcome {
     r.rules.iter().find(|r| r.rule_id == id).unwrap().outcome
 }
 
-const P: &str = "VORHEM-REPO-007";
-const A: &str = "VORHEM-REPO-008";
+const P: &str = "AIVOGT-REPO-007";
+const A: &str = "AIVOGT-REPO-008";
 const W: &str = ".github/workflows/ci.yml";
 fn workflow(root: &str, job: &str, step: &str) -> String {
     format!("name: CI\non: push\n{root}jobs:\n  build:\n{job}    runs-on: ubuntu-latest\n    steps:\n      - {step}\n")

@@ -21,7 +21,7 @@ fn scan(files: &[(&str, &str)]) -> AssuranceReport {
 }
 fn scan_with_limits(files: &[(&str, &str)], limits: ResourceLimits) -> AssuranceReport {
     let f = Fixture(std::env::temp_dir().join(format!(
-        "vorhem_container_guidance_{}_{}",
+        "aivogt_container_guidance_{}_{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     )));
@@ -87,8 +87,8 @@ fn outcome(r: &AssuranceReport, id: &str) -> RuleOutcome {
 }
 
 const D: &str = "Dockerfile";
-const U: &str = "VORHEM-REPO-011";
-const G: &str = "VORHEM-REPO-012";
+const U: &str = "AIVOGT-REPO-011";
+const G: &str = "AIVOGT-REPO-012";
 #[test]
 fn strict_user_spec() {
     for (user, expected) in [
@@ -295,7 +295,7 @@ fn mixed_container_failure_preserves_unreadable_evidence() {
     let rule = r
         .rules
         .iter()
-        .find(|r| r.rule_id == "VORHEM-REPO-015")
+        .find(|r| r.rule_id == "AIVOGT-REPO-015")
         .unwrap();
     assert_eq!(rule.outcome, RuleOutcome::Fail);
     assert!(r
@@ -308,8 +308,8 @@ fn mixed_container_failure_preserves_unreadable_evidence() {
         && !rule.evidence_refs.contains(&e.evidence_id)));
 }
 
-const H: &str = "VORHEM-REPO-015";
-const I: &str = "VORHEM-REPO-016";
+const H: &str = "AIVOGT-REPO-015";
+const I: &str = "AIVOGT-REPO-016";
 
 #[test]
 fn hygiene_image_stage_and_reference_policy() {

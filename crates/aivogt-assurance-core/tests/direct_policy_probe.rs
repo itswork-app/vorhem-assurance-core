@@ -18,7 +18,7 @@ impl Drop for Fixture {
 }
 fn scan(files: &[(&str, &str)]) -> AssuranceReport {
     let f = Fixture(std::env::temp_dir().join(format!(
-        "vorhem_direct_policy_{}_{}",
+        "aivogt_direct_policy_{}_{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     )));
@@ -70,8 +70,8 @@ fn scan(files: &[(&str, &str)]) -> AssuranceReport {
 fn outcome(r: &AssuranceReport, id: &str) -> RuleOutcome {
     r.rules.iter().find(|r| r.rule_id == id).unwrap().outcome
 }
-const SEC: &str = "VORHEM-REPO-002";
-const OWN: &str = "VORHEM-REPO-003";
+const SEC: &str = "AIVOGT-REPO-002";
+const OWN: &str = "AIVOGT-REPO-003";
 const POLICY: &str = "# Security\nReport privately";
 const OWNERS: &str = "* @fixture-owner\n";
 #[test]

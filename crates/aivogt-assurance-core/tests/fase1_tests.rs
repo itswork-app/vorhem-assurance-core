@@ -54,15 +54,15 @@ fn sample_report() -> AssuranceReport {
             "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".to_string(),
         ),
         byte_length: Some(512),
-        rule_id: "VORHEM-REPO-002".to_string(),
+        rule_id: "AIVOGT-REPO-002".to_string(),
         rule_version: "0.1.1".to_string(),
         profile_version: PROFILE_VERSION.to_string(),
         collector: ToolIdentity {
-            id: "vorhem-git-collector".to_string(),
+            id: "aivogt-git-collector".to_string(),
             version: "0.1.0".to_string(),
         },
         parser: Some(ToolIdentity {
-            id: "vorhem-utf8-reader".to_string(),
+            id: "aivogt-utf8-reader".to_string(),
             version: "0.1.0".to_string(),
         }),
         collected_at: "2026-12-12T12:00:00Z".to_string(),
@@ -90,11 +90,11 @@ fn sample_report() -> AssuranceReport {
             "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd".to_string(),
         ),
         byte_length: Some(256),
-        rule_id: "VORHEM-REPO-004".to_string(),
-        rule_version: "0.1.6".to_string(),
+        rule_id: "AIVOGT-REPO-004".to_string(),
+        rule_version: "0.1.7".to_string(),
         profile_version: PROFILE_VERSION.to_string(),
         collector: ToolIdentity {
-            id: "vorhem-git-collector".to_string(),
+            id: "aivogt-git-collector".to_string(),
             version: "0.1.0".to_string(),
         },
         parser: None,
@@ -140,7 +140,7 @@ fn sample_report() -> AssuranceReport {
         },
         rules: vec![
             RuleResult {
-                rule_id: "VORHEM-REPO-002".to_string(),
+                rule_id: "AIVOGT-REPO-002".to_string(),
                 rule_version: "0.1.1".to_string(),
                 outcome: RuleOutcome::Pass,
                 severity: Severity::Low,
@@ -152,8 +152,8 @@ fn sample_report() -> AssuranceReport {
                 unresolved_conditions: vec![],
             },
             RuleResult {
-                rule_id: "VORHEM-REPO-004".to_string(),
-                rule_version: "0.1.6".to_string(),
+                rule_id: "AIVOGT-REPO-004".to_string(),
+                rule_version: "0.1.7".to_string(),
                 outcome: RuleOutcome::Fail,
                 severity: Severity::Medium,
                 reason_code: "LOCKFILE_MISSING".to_string(),
@@ -165,8 +165,8 @@ fn sample_report() -> AssuranceReport {
         evidence: vec![ev1, ev2],
         findings: vec![Finding {
             finding_id: "find-repo-004-0001".to_string(),
-            rule_id: "VORHEM-REPO-004".to_string(),
-            rule_version: "0.1.6".to_string(),
+            rule_id: "AIVOGT-REPO-004".to_string(),
+            rule_version: "0.1.7".to_string(),
             outcome: FindingOutcome::Fail,
             title: "Missing Cargo.lock for Rust manifest".to_string(),
             severity: Severity::Medium,
@@ -179,13 +179,13 @@ fn sample_report() -> AssuranceReport {
     // The complete-profile wire contract requires all fourteen registered rule
     // identities. This hand-built fixture tests structure, not actual verdict truth.
     for n in (1..=12).chain([15, 16]).filter(|n| *n != 2 && *n != 4) {
-        let rule_id = format!("VORHEM-REPO-{n:03}");
+        let rule_id = format!("AIVOGT-REPO-{n:03}");
         let evidence_id = format!("ev-synthetic-{n:03}");
         let mut ev = report.evidence[1].clone();
         ev.evidence_id = evidence_id.clone();
         ev.rule_id = rule_id.clone();
         ev.rule_version = if n == 6 {
-            "0.1.5"
+            "0.1.6"
         } else if n == 15 {
             "0.1.3"
         } else if matches!(n, 7 | 8 | 11) {
@@ -222,7 +222,7 @@ fn sample_report() -> AssuranceReport {
         report.rules.push(RuleResult {
             rule_id,
             rule_version: if n == 6 {
-                "0.1.5"
+                "0.1.6"
             } else if n == 15 {
                 "0.1.3"
             } else if matches!(n, 7 | 8 | 11) {

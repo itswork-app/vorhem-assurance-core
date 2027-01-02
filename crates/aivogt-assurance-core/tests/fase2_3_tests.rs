@@ -17,7 +17,7 @@ impl TempGitRepo {
     fn new(prefix: &str) -> Self {
         let id = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!(
-            "vorhem_test_{prefix}_{}_{}",
+            "aivogt_test_{prefix}_{}_{}",
             std::process::id(),
             id
         ));
@@ -157,18 +157,18 @@ jobs:
     assert!(r1.findings.is_empty());
 
     for i in 1..=12 {
-        let rid = format!("VORHEM-REPO-{i:03}");
+        let rid = format!("AIVOGT-REPO-{i:03}");
         assert_eq!(outcome_of(&r1, &rid), RuleOutcome::Pass, "{rid} must PASS");
     }
     assert_eq!(
-        outcome_of(&r1, "VORHEM-REPO-015"),
+        outcome_of(&r1, "AIVOGT-REPO-015"),
         RuleOutcome::Pass,
-        "VORHEM-REPO-015 must PASS"
+        "AIVOGT-REPO-015 must PASS"
     );
     assert_eq!(
-        outcome_of(&r1, "VORHEM-REPO-016"),
+        outcome_of(&r1, "AIVOGT-REPO-016"),
         RuleOutcome::Pass,
-        "VORHEM-REPO-016 must PASS"
+        "AIVOGT-REPO-016 must PASS"
     );
 
     let json = serde_json::to_string_pretty(&r1).unwrap();
@@ -227,18 +227,18 @@ jobs:
         limits: ResourceLimits::default(),
     });
 
-    assert_eq!(outcome_of(&report, "VORHEM-REPO-001"), RuleOutcome::Pass);
-    assert_eq!(outcome_of(&report, "VORHEM-REPO-002"), RuleOutcome::Fail);
-    assert_eq!(outcome_of(&report, "VORHEM-REPO-003"), RuleOutcome::Fail);
-    assert_eq!(outcome_of(&report, "VORHEM-REPO-004"), RuleOutcome::Fail);
-    assert_eq!(outcome_of(&report, "VORHEM-REPO-005"), RuleOutcome::Fail);
-    assert_eq!(outcome_of(&report, "VORHEM-REPO-006"), RuleOutcome::Partial);
-    assert_eq!(outcome_of(&report, "VORHEM-REPO-007"), RuleOutcome::Fail);
-    assert_eq!(outcome_of(&report, "VORHEM-REPO-008"), RuleOutcome::Fail);
-    assert_eq!(outcome_of(&report, "VORHEM-REPO-009"), RuleOutcome::Fail);
-    assert_eq!(outcome_of(&report, "VORHEM-REPO-010"), RuleOutcome::Fail);
-    assert_eq!(outcome_of(&report, "VORHEM-REPO-011"), RuleOutcome::Fail);
-    assert_eq!(outcome_of(&report, "VORHEM-REPO-012"), RuleOutcome::Fail);
+    assert_eq!(outcome_of(&report, "AIVOGT-REPO-001"), RuleOutcome::Pass);
+    assert_eq!(outcome_of(&report, "AIVOGT-REPO-002"), RuleOutcome::Fail);
+    assert_eq!(outcome_of(&report, "AIVOGT-REPO-003"), RuleOutcome::Fail);
+    assert_eq!(outcome_of(&report, "AIVOGT-REPO-004"), RuleOutcome::Fail);
+    assert_eq!(outcome_of(&report, "AIVOGT-REPO-005"), RuleOutcome::Fail);
+    assert_eq!(outcome_of(&report, "AIVOGT-REPO-006"), RuleOutcome::Partial);
+    assert_eq!(outcome_of(&report, "AIVOGT-REPO-007"), RuleOutcome::Fail);
+    assert_eq!(outcome_of(&report, "AIVOGT-REPO-008"), RuleOutcome::Fail);
+    assert_eq!(outcome_of(&report, "AIVOGT-REPO-009"), RuleOutcome::Fail);
+    assert_eq!(outcome_of(&report, "AIVOGT-REPO-010"), RuleOutcome::Fail);
+    assert_eq!(outcome_of(&report, "AIVOGT-REPO-011"), RuleOutcome::Fail);
+    assert_eq!(outcome_of(&report, "AIVOGT-REPO-012"), RuleOutcome::Fail);
 
     let json = serde_json::to_string_pretty(&report).unwrap();
     validate_report_str(&json).expect("adverse report must pass schema + semantic validation");
@@ -260,31 +260,31 @@ fn test_fase2_03_minimal_not_applicable_repo() {
     });
 
     assert_eq!(
-        outcome_of(&report, "VORHEM-REPO-004"),
+        outcome_of(&report, "AIVOGT-REPO-004"),
         RuleOutcome::NotApplicable
     );
-    assert_eq!(outcome_of(&report, "VORHEM-REPO-006"), RuleOutcome::Fail);
+    assert_eq!(outcome_of(&report, "AIVOGT-REPO-006"), RuleOutcome::Fail);
     assert_eq!(
-        outcome_of(&report, "VORHEM-REPO-007"),
-        RuleOutcome::NotApplicable
-    );
-    assert_eq!(
-        outcome_of(&report, "VORHEM-REPO-008"),
+        outcome_of(&report, "AIVOGT-REPO-007"),
         RuleOutcome::NotApplicable
     );
     assert_eq!(
-        outcome_of(&report, "VORHEM-REPO-009"),
+        outcome_of(&report, "AIVOGT-REPO-008"),
         RuleOutcome::NotApplicable
     );
     assert_eq!(
-        outcome_of(&report, "VORHEM-REPO-010"),
+        outcome_of(&report, "AIVOGT-REPO-009"),
         RuleOutcome::NotApplicable
     );
     assert_eq!(
-        outcome_of(&report, "VORHEM-REPO-011"),
+        outcome_of(&report, "AIVOGT-REPO-010"),
         RuleOutcome::NotApplicable
     );
-    assert_eq!(outcome_of(&report, "VORHEM-REPO-012"), RuleOutcome::Partial);
+    assert_eq!(
+        outcome_of(&report, "AIVOGT-REPO-011"),
+        RuleOutcome::NotApplicable
+    );
+    assert_eq!(outcome_of(&report, "AIVOGT-REPO-012"), RuleOutcome::Partial);
 
     let json = serde_json::to_string_pretty(&report).unwrap();
     validate_report_str(&json).expect("minimal report must pass schema + semantic validation");
@@ -292,7 +292,7 @@ fn test_fase2_03_minimal_not_applicable_repo() {
 
 #[test]
 fn test_fase2_04_adversarial_yaml_symlink_lfs_and_no_execution() {
-    let sentinel = std::env::temp_dir().join("vorhem_must_not_exist_sentinel");
+    let sentinel = std::env::temp_dir().join("aivogt_must_not_exist_sentinel");
     let _ = fs::remove_file(&sentinel);
 
     let repo = TempGitRepo::new("adversarial");
@@ -351,19 +351,19 @@ fn test_fase2_04_adversarial_yaml_symlink_lfs_and_no_execution() {
         "EAC-10 violation: shell command inside repo was executed!"
     );
     assert_eq!(
-        outcome_of(&report, "VORHEM-REPO-002"),
+        outcome_of(&report, "AIVOGT-REPO-002"),
         RuleOutcome::Unverified
     );
     assert_eq!(
-        outcome_of(&report, "VORHEM-REPO-005"),
+        outcome_of(&report, "AIVOGT-REPO-005"),
         RuleOutcome::Unverified
     );
     assert_eq!(
-        outcome_of(&report, "VORHEM-REPO-006"),
+        outcome_of(&report, "AIVOGT-REPO-006"),
         RuleOutcome::Unverified
     );
     assert_eq!(
-        outcome_of(&report, "VORHEM-REPO-007"),
+        outcome_of(&report, "AIVOGT-REPO-007"),
         RuleOutcome::Unverified
     );
 
@@ -400,7 +400,7 @@ fn test_fase2_05_unresolved_commit_blocks_all_dependent_rules() {
 
     assert_eq!(report.assessment.status, AssessmentStatus::Incomplete);
     for i in 1..=12 {
-        let rid = format!("VORHEM-REPO-{i:03}");
+        let rid = format!("AIVOGT-REPO-{i:03}");
         assert_eq!(
             outcome_of(&report, &rid),
             RuleOutcome::Unverified,
@@ -408,11 +408,11 @@ fn test_fase2_05_unresolved_commit_blocks_all_dependent_rules() {
         );
     }
     assert_eq!(
-        outcome_of(&report, "VORHEM-REPO-015"),
+        outcome_of(&report, "AIVOGT-REPO-015"),
         RuleOutcome::Unverified
     );
     assert_eq!(
-        outcome_of(&report, "VORHEM-REPO-016"),
+        outcome_of(&report, "AIVOGT-REPO-016"),
         RuleOutcome::Unverified
     );
 
@@ -447,11 +447,11 @@ fn test_fase2_06_container_pinning_and_iac_safety_rules() {
 
     assert_eq!(bad_report.rules.len(), 14);
     assert_eq!(
-        outcome_of(&bad_report, "VORHEM-REPO-015"),
+        outcome_of(&bad_report, "AIVOGT-REPO-015"),
         RuleOutcome::Fail
     );
     assert_eq!(
-        outcome_of(&bad_report, "VORHEM-REPO-016"),
+        outcome_of(&bad_report, "AIVOGT-REPO-016"),
         RuleOutcome::Fail
     );
     let bad_json = serde_json::to_string_pretty(&bad_report).unwrap();
@@ -475,11 +475,11 @@ fn test_fase2_06_container_pinning_and_iac_safety_rules() {
 
     assert_eq!(good_report.rules.len(), 14);
     assert_eq!(
-        outcome_of(&good_report, "VORHEM-REPO-015"),
+        outcome_of(&good_report, "AIVOGT-REPO-015"),
         RuleOutcome::Pass
     );
     assert_eq!(
-        outcome_of(&good_report, "VORHEM-REPO-016"),
+        outcome_of(&good_report, "AIVOGT-REPO-016"),
         RuleOutcome::Pass
     );
     let good_json = serde_json::to_string_pretty(&good_report).unwrap();
