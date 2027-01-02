@@ -2,6 +2,10 @@
 
 This project follows Semantic Versioning for the package, with profile, rule pack and report schema versions tracked separately. Public release requires rights, compatibility and independent evidence review.
 
+## Unreleased — P3-E first alpha readiness candidate
+
+- Add bounded dependency-update configuration and separate existing test declaration; retain conservative PARTIAL results for local composite action coverage. Add opt-in manual official API observation of a previously completed public CI run; hosted positive observation and release approval remain pending. No Core, schema, rule, dependency or release change.
+
 ## Unreleased — P3-D reusable Action preview
 
 - Add opt-in Linux source-pinned composite static gate, exact detached checkout/subject binding, private scratch cleanup, fail-closed outcome handling, inert consumer workflow and synthetic Action CI fixture. No Core or report schema change; release authorization separate.
