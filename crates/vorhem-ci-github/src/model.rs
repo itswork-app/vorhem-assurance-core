@@ -146,6 +146,48 @@ pub fn is_valid_workflow_path(path: &str) -> bool {
     })
 }
 
+/// Parses a GitHub Actions workflow path in either bare form
+/// (`.github/workflows/ci.yml`) or ref-qualified form
+/// (`.github/workflows/ci.yml@main`, `@refs/heads/main`, `@<sha1>`).
+/// Rejects empty refs, multiple `@`, traversal, whitespace/control chars,
+/// cross-repo paths, or unsafe Git ref segments.
+pub fn parse_github_workflow_path(raw: &str) -> Option<(&str, Option<&str>)> {
+    if let Some((bare, ref_part)) = raw.split_once('@') {
+        if ref_part.contains('@')
+            || !is_valid_workflow_path(bare)
+            || !is_valid_workflow_ref(ref_part)
+        {
+            return None;
+        }
+        Some((bare, Some(ref_part)))
+    } else if is_valid_workflow_path(raw) {
+        Some((raw, None))
+    } else {
+        None
+    }
+}
+
+pub fn is_valid_workflow_ref(ref_part: &str) -> bool {
+    if ref_part.is_empty()
+        || ref_part.len() > 256
+        || ref_part.starts_with('/')
+        || ref_part.ends_with('/')
+        || ref_part.contains("..")
+        || ref_part.contains("//")
+    {
+        return false;
+    }
+    if !ref_part
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'/'))
+    {
+        return false;
+    }
+    ref_part.split('/').all(|seg| {
+        !seg.is_empty() && !seg.starts_with('.') && !seg.ends_with('.') && !seg.ends_with(".lock")
+    })
+}
+
 pub fn is_valid_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 256

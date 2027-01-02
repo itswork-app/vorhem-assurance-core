@@ -1,5 +1,5 @@
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::Mutex;
 use std::time::Instant;
 use vorhem_ci_github::{
@@ -1303,4 +1303,433 @@ fn live_curl_transport_rejects_non_official_urls_before_spawning() {
             "expected protocol violation for {bad_url}"
         );
     }
+}
+
+struct SequenceTransport {
+    queues: Mutex<BTreeMap<String, VecDeque<Result<HttpResponse, CiError>>>>,
+    calls: Mutex<Vec<String>>,
+}
+
+impl SequenceTransport {
+    fn from_single_map(map: BTreeMap<String, Result<HttpResponse, CiError>>) -> Self {
+        let mut queues = BTreeMap::new();
+        for (k, v) in map {
+            let mut q = VecDeque::new();
+            q.push_back(v);
+            queues.insert(k, q);
+        }
+        Self {
+            queues: Mutex::new(queues),
+            calls: Mutex::new(Vec::new()),
+        }
+    }
+
+    fn push_response(&self, url: &str, resp: Result<HttpResponse, CiError>) {
+        self.queues
+            .lock()
+            .unwrap()
+            .entry(url.to_owned())
+            .or_default()
+            .push_back(resp);
+    }
+
+    fn calls(&self) -> Vec<String> {
+        self.calls.lock().unwrap().clone()
+    }
+}
+
+impl GitHubTransport for SequenceTransport {
+    fn get(
+        &self,
+        url: &str,
+        max_bytes: usize,
+        _deadline: Instant,
+    ) -> Result<HttpResponse, CiError> {
+        self.calls.lock().unwrap().push(url.to_owned());
+        let mut guard = self.queues.lock().unwrap();
+        let queue = guard.get_mut(url).ok_or(CiError::ApiNotFound)?;
+        let entry = if queue.len() > 1 {
+            queue.pop_front().unwrap()
+        } else {
+            queue.front().cloned().ok_or(CiError::ApiNotFound)?
+        };
+        let resp = entry?;
+        if resp.body.len() > max_bytes {
+            return Err(CiError::ResponseLimitExceeded);
+        }
+        Ok(resp)
+    }
+
+    fn auth_mode(&self) -> AuthMode {
+        AuthMode::UnauthenticatedPublicApi
+    }
+}
+
+#[test]
+fn finding1_rejects_contradictory_run_and_attempt_status_or_conclusion() {
+    let run_url = format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs/{RUN_ID}");
+
+    // 1. Live: run_response reports completed/failure while attempt_response claims completed/success.
+    for (run_status, run_conclusion, expected) in [
+        (
+            "completed",
+            Some("failure"),
+            CiError::AdverseOutcome(AdverseReason::Failed),
+        ),
+        (
+            "completed",
+            Some("cancelled"),
+            CiError::AdverseOutcome(AdverseReason::Cancelled),
+        ),
+        (
+            "completed",
+            Some("skipped"),
+            CiError::AdverseOutcome(AdverseReason::Skipped),
+        ),
+        ("in_progress", None, CiError::PendingOrIncomplete),
+    ] {
+        let mut m = happy_transport_map();
+        let bad_latest = run_json(
+            RUN_ID,
+            REPO_ID,
+            REPO_NAME,
+            REPO_ID,
+            SHA,
+            WORKFLOW_ID,
+            WORKFLOW_PATH,
+            1,
+            run_status,
+            run_conclusion,
+        );
+        m.insert(run_url.clone(), json_ok(&bad_latest, None, "REQ-3-BAD"));
+        assert_eq!(
+            observe_github_ci(
+                &MockTransport::new(m),
+                &base_request(),
+                &CiEvidenceLimits::default()
+            ),
+            Err(expected),
+            "live contradictory latest run status={run_status} conclusion={run_conclusion:?}"
+        );
+
+        // 2. Imported bundle: run_response contradicts attempt_response.
+        let mut bundle = happy_bundle_json();
+        bundle["run_response"]["status"] = json!(run_status);
+        bundle["run_response"]["conclusion"] = json!(run_conclusion);
+        assert_eq!(
+            import_github_ci_bundle(
+                &bundle.to_string(),
+                &base_request(),
+                &CiEvidenceLimits::default()
+            ),
+            Err(expected),
+            "imported contradictory run_response status={run_status} conclusion={run_conclusion:?}"
+        );
+    }
+
+    // 3. Imported bundle: runs_pages listing says completed/failure for same attempt while run_response/attempt_response claim success.
+    let mut bundle = happy_bundle_json();
+    bundle["runs_pages"][0]["workflow_runs"][0]["status"] = json!("completed");
+    bundle["runs_pages"][0]["workflow_runs"][0]["conclusion"] = json!("failure");
+    assert_eq!(
+        import_github_ci_bundle(
+            &bundle.to_string(),
+            &base_request(),
+            &CiEvidenceLimits::default()
+        ),
+        Err(CiError::AdverseOutcome(AdverseReason::Failed))
+    );
+
+    // 4. Imported bundle: runs_pages says in_progress/null for same attempt while run_response claims completed/success.
+    let mut bundle = happy_bundle_json();
+    bundle["runs_pages"][0]["workflow_runs"][0]["status"] = json!("in_progress");
+    bundle["runs_pages"][0]["workflow_runs"][0]["conclusion"] = Value::Null;
+    assert_eq!(
+        import_github_ci_bundle(
+            &bundle.to_string(),
+            &base_request(),
+            &CiEvidenceLimits::default()
+        ),
+        Err(CiError::PendingOrIncomplete)
+    );
+}
+
+#[test]
+fn finding2_normalizes_valid_ref_qualified_workflow_paths_and_rejects_malformed_or_mismatched() {
+    // 1. Valid @ref forms (branch, full refs/heads/..., tag, exact head SHA) work for live & imported.
+    for valid_ref in ["main", "refs/heads/main", "release/v1.0.0", SHA] {
+        let qualified = format!("{WORKFLOW_PATH}@{valid_ref}");
+        let run = run_json(
+            RUN_ID,
+            REPO_ID,
+            REPO_NAME,
+            REPO_ID,
+            SHA,
+            WORKFLOW_ID,
+            &qualified,
+            1,
+            "completed",
+            Some("success"),
+        );
+
+        let mut m = happy_transport_map();
+        m.insert(
+            format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs?head_sha={SHA}&per_page=100&page=1"),
+            json_ok(&json!({"total_count": 1, "workflow_runs": [run.clone()]}), None, "R2"),
+        );
+        m.insert(
+            format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs/{RUN_ID}"),
+            json_ok(&run, None, "R3"),
+        );
+        m.insert(
+            format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs/{RUN_ID}/attempts/1"),
+            json_ok(&run, None, "R4"),
+        );
+
+        let live = observe_github_ci(
+            &MockTransport::new(m),
+            &base_request(),
+            &CiEvidenceLimits::default(),
+        )
+        .unwrap_or_else(|e| panic!("expected live pass for {qualified}, got {e:?}"));
+        assert_eq!(live.workflow_path, WORKFLOW_PATH);
+        assert_eq!(live.workflow_id, WORKFLOW_ID);
+        assert_eq!(live.repository_id, REPO_ID);
+        assert_eq!(live.commit_sha, SHA);
+        assert_eq!(live.status, CiEvidenceStatus::ObservedCiPass);
+        assert!(verify_ci_evidence_str(&serde_json::to_string(&live).unwrap()).is_ok());
+
+        // Imported bundle with @ref still stays UNVERIFIED and passes verify-ci-evidence as imported.
+        let mut bundle = happy_bundle_json();
+        bundle["runs_pages"][0]["workflow_runs"][0]["path"] = json!(qualified);
+        bundle["run_response"]["path"] = json!(qualified);
+        bundle["attempt_response"]["path"] = json!(qualified);
+        let imported = import_github_ci_bundle(
+            &bundle.to_string(),
+            &base_request(),
+            &CiEvidenceLimits::default(),
+        )
+        .unwrap_or_else(|e| panic!("expected import unverified for {qualified}, got {e:?}"));
+        assert_eq!(imported.workflow_path, WORKFLOW_PATH);
+        assert_eq!(
+            imported.evidence_origin,
+            EvidenceOrigin::ImportedUnauthenticatedJson
+        );
+        assert_eq!(imported.status, CiEvidenceStatus::Unverified);
+        let verified = verify_ci_evidence_str(&serde_json::to_string(&imported).unwrap()).unwrap();
+        assert_eq!(verified.origin, EvidenceOrigin::ImportedUnauthenticatedJson);
+        assert_eq!(verified.status, CiEvidenceStatus::Unverified);
+    }
+
+    // 2. Malformed @ref, cross-repo reusable path, double @, traversal, or mismatched 40-char SHA ref -> REJECTED.
+    for bad_path in [
+        format!("{WORKFLOW_PATH}@"),
+        format!("{WORKFLOW_PATH}@main@extra"),
+        format!("{WORKFLOW_PATH}@../escape"),
+        format!("{WORKFLOW_PATH}@refs//heads/main"),
+        format!("{WORKFLOW_PATH}@/leading"),
+        format!("{WORKFLOW_PATH}@trailing/"),
+        format!("{WORKFLOW_PATH}@bad..ref"),
+        format!("{WORKFLOW_PATH}@bad ref"),
+        format!("{WORKFLOW_PATH}@ref.lock"),
+        format!("{WORKFLOW_PATH}@.hidden"),
+        format!("{WORKFLOW_PATH}@{OTHER_SHA}"),
+        format!("other-owner/other-repo/{WORKFLOW_PATH}@main"),
+        ".github/workflows/other.yml@main".to_string(),
+    ] {
+        let mut bundle = happy_bundle_json();
+        bundle["runs_pages"][0]["workflow_runs"][0]["path"] = json!(bad_path);
+        bundle["run_response"]["path"] = json!(bad_path);
+        bundle["attempt_response"]["path"] = json!(bad_path);
+        assert!(
+            import_github_ci_bundle(
+                &bundle.to_string(),
+                &base_request(),
+                &CiEvidenceLimits::default()
+            )
+            .is_err(),
+            "expected rejection for malformed/mismatched workflow path: {bad_path}"
+        );
+    }
+
+    // 3. Conflicting workflow_id even with valid @main path -> rejected.
+    let mut bundle = happy_bundle_json();
+    let qualified = format!("{WORKFLOW_PATH}@main");
+    bundle["runs_pages"][0]["workflow_runs"][0]["path"] = json!(qualified);
+    bundle["run_response"]["path"] = json!(qualified);
+    bundle["attempt_response"]["path"] = json!(qualified);
+    bundle["runs_pages"][0]["workflow_runs"][0]["workflow_id"] = json!(WORKFLOW_ID + 99);
+    bundle["run_response"]["workflow_id"] = json!(WORKFLOW_ID + 99);
+    bundle["attempt_response"]["workflow_id"] = json!(WORKFLOW_ID + 99);
+    assert_eq!(
+        import_github_ci_bundle(
+            &bundle.to_string(),
+            &base_request(),
+            &CiEvidenceLimits::default()
+        ),
+        Err(CiError::NoMatchingRun)
+    );
+
+    // 4. Conflicting refs between run_response (@main) and attempt_response (@other) -> rejected.
+    let mut bundle = happy_bundle_json();
+    bundle["runs_pages"][0]["workflow_runs"][0]["path"] = json!(format!("{WORKFLOW_PATH}@main"));
+    bundle["run_response"]["path"] = json!(format!("{WORKFLOW_PATH}@main"));
+    bundle["attempt_response"]["path"] = json!(format!("{WORKFLOW_PATH}@other-branch"));
+    assert_eq!(
+        import_github_ci_bundle(
+            &bundle.to_string(),
+            &base_request(),
+            &CiEvidenceLimits::default()
+        ),
+        Err(CiError::WorkflowMismatch)
+    );
+}
+
+#[test]
+fn finding3_refetches_latest_run_after_jobs_and_rejects_race_rerun_or_non_success() {
+    let run_url = format!("{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs/{RUN_ID}");
+    let jobs_url = format!(
+        "{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs/{RUN_ID}/attempts/1/jobs?per_page=100&page=1"
+    );
+
+    // 1. Clean live observation must re-fetch run_url AFTER reading all jobs.
+    let transport = SequenceTransport::from_single_map(happy_transport_map());
+    let rec = observe_github_ci(&transport, &base_request(), &CiEvidenceLimits::default()).unwrap();
+    let calls = transport.calls();
+    let last_jobs_pos = calls.iter().rposition(|u| u == &jobs_url).unwrap();
+    let last_run_pos = calls.iter().rposition(|u| u == &run_url).unwrap();
+    assert!(
+        last_run_pos > last_jobs_pos,
+        "expected post-jobs re-fetch of latest run after jobs; call order: {calls:?}"
+    );
+    assert_eq!(rec.raw_response_sha256s.len(), 6);
+    assert_eq!(rec.api_request_ids.len(), 6);
+
+    // 2. Race rerun: attempt 1 succeeded initially, jobs for attempt 1 succeeded,
+    //    then rerun attempt 2 starts (in_progress) before post-jobs re-fetch -> MUST reject!
+    let transport = SequenceTransport::from_single_map(happy_transport_map());
+    let rerun_pending = run_json(
+        RUN_ID,
+        REPO_ID,
+        REPO_NAME,
+        REPO_ID,
+        SHA,
+        WORKFLOW_ID,
+        WORKFLOW_PATH,
+        2,
+        "in_progress",
+        None,
+    );
+    transport.push_response(
+        &run_url,
+        json_ok(&rerun_pending, None, "REQ-6-RACE-PENDING"),
+    );
+    assert_eq!(
+        observe_github_ci(&transport, &base_request(), &CiEvidenceLimits::default()),
+        Err(CiError::AttemptMismatch)
+    );
+
+    // 3. Race rerun already completed on attempt 2 while attempt 1 jobs were read -> MUST reject!
+    let transport = SequenceTransport::from_single_map(happy_transport_map());
+    let rerun_done = run_json(
+        RUN_ID,
+        REPO_ID,
+        REPO_NAME,
+        REPO_ID,
+        SHA,
+        WORKFLOW_ID,
+        WORKFLOW_PATH,
+        2,
+        "completed",
+        Some("success"),
+    );
+    transport.push_response(&run_url, json_ok(&rerun_done, None, "REQ-6-RACE-DONE"));
+    assert_eq!(
+        observe_github_ci(&transport, &base_request(), &CiEvidenceLimits::default()),
+        Err(CiError::AttemptMismatch)
+    );
+
+    // 4. Post-jobs re-fetch shows same attempt 1 transitioned to non-success (failed/pending) -> MUST reject!
+    for (status, conclusion, expected) in [
+        (
+            "completed",
+            Some("failure"),
+            CiError::AdverseOutcome(AdverseReason::Failed),
+        ),
+        (
+            "completed",
+            Some("cancelled"),
+            CiError::AdverseOutcome(AdverseReason::Cancelled),
+        ),
+        ("in_progress", None, CiError::PendingOrIncomplete),
+    ] {
+        let transport = SequenceTransport::from_single_map(happy_transport_map());
+        let degraded = run_json(
+            RUN_ID,
+            REPO_ID,
+            REPO_NAME,
+            REPO_ID,
+            SHA,
+            WORKFLOW_ID,
+            WORKFLOW_PATH,
+            1,
+            status,
+            conclusion,
+        );
+        transport.push_response(&run_url, json_ok(&degraded, None, "REQ-6-DEGRADED"));
+        assert_eq!(
+            observe_github_ci(&transport, &base_request(), &CiEvidenceLimits::default()),
+            Err(expected),
+            "post-jobs status={status} conclusion={conclusion:?}"
+        );
+    }
+
+    // 5. Imported bundle with optional post_jobs_run_response showing superseded rerun or failure -> MUST reject!
+    let mut bundle = happy_bundle_json();
+    bundle["post_jobs_run_response"] = rerun_pending;
+    assert_eq!(
+        import_github_ci_bundle(
+            &bundle.to_string(),
+            &base_request(),
+            &CiEvidenceLimits::default()
+        ),
+        Err(CiError::AttemptMismatch)
+    );
+
+    let mut bundle = happy_bundle_json();
+    bundle["post_jobs_run_response"] = run_json(
+        RUN_ID,
+        REPO_ID,
+        REPO_NAME,
+        REPO_ID,
+        SHA,
+        WORKFLOW_ID,
+        WORKFLOW_PATH,
+        1,
+        "completed",
+        Some("failure"),
+    );
+    assert_eq!(
+        import_github_ci_bundle(
+            &bundle.to_string(),
+            &base_request(),
+            &CiEvidenceLimits::default()
+        ),
+        Err(CiError::AdverseOutcome(AdverseReason::Failed))
+    );
+
+    // 6. Imported bundle with matching post_jobs_run_response stays UNVERIFIED.
+    let mut bundle = happy_bundle_json();
+    bundle["post_jobs_run_response"] = bundle["run_response"].clone();
+    let imported = import_github_ci_bundle(
+        &bundle.to_string(),
+        &base_request(),
+        &CiEvidenceLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        imported.evidence_origin,
+        EvidenceOrigin::ImportedUnauthenticatedJson
+    );
+    assert_eq!(imported.status, CiEvidenceStatus::Unverified);
 }

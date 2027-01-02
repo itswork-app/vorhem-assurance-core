@@ -1,6 +1,6 @@
 use crate::{
     model::{
-        compute_evidence_digest, is_valid_github_sha1, is_valid_name, is_valid_workflow_path,
+        compute_evidence_digest, is_valid_github_sha1, is_valid_name, parse_github_workflow_path,
         parse_owner_repo, validate_serialized_evidence, AdverseReason, ApiObservationProof,
         AuthMode, CiError, CiEvidenceLimits, CiEvidenceRecord, CiEvidenceRequest, CiEvidenceStatus,
         EvidenceAuthority, EvidenceOrigin, ObservedJobEvidence, ObservedStepEvidence,
@@ -32,6 +32,8 @@ pub struct ImportedCiBundle {
     pub run_response: Value,
     pub attempt_response: Value,
     pub jobs_pages: Vec<ImportedJobsPage>,
+    #[serde(default)]
+    pub post_jobs_run_response: Option<Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -163,11 +165,25 @@ pub fn observe_github_ci(
     )?;
     let latest_run = parse_run_record(&latest_run_resp.json)?;
     validate_run_binding(&latest_run, &repo_meta, request, selected_run_id)?;
+    validate_matching_workflow_paths(
+        &selected_summary.path,
+        &latest_run.path,
+        &request.commit_sha,
+    )?;
     if latest_run.run_attempt < selected_summary.run_attempt
         || latest_run.workflow_id != selected_summary.workflow_id
         || latest_run.run_number != selected_summary.run_number
     {
         return Err(CiError::AttemptMismatch);
+    }
+    if selected_summary.run_attempt == latest_run.run_attempt
+        && selected_summary.status == COMPLETED_STATUS
+        && selected_summary.conclusion.as_deref() != Some(SUCCESS_CONCLUSION)
+    {
+        verify_completed_success(
+            &selected_summary.status,
+            selected_summary.conclusion.as_deref(),
+        )?;
     }
 
     let target_attempt = match request.expected_attempt {
@@ -179,6 +195,9 @@ pub fn observe_github_ci(
         }
         None => latest_run.run_attempt,
     };
+
+    // Fail closed immediately if the authoritative latest run itself is not completed/success.
+    verify_completed_success(&latest_run.status, latest_run.conclusion.as_deref())?;
 
     // 5. Fetch explicit attempt record.
     let attempt_url = format!(
@@ -234,6 +253,29 @@ pub fn observe_github_ci(
     let (verified_jobs, skipped_non_required_jobs) =
         verify_run_and_jobs(&attempt_run, &all_jobs, request)?;
 
+    // 8. Re-fetch latest run detail AFTER all jobs finish reading to detect race reruns
+    //    (superseded attempt) or non-success transitions during observation.
+    //    GitHub REST API does not provide an atomic multi-endpoint snapshot; this bounds
+    //    the observation to the final post-jobs run snapshot.
+    let post_jobs_run_resp = fetch_verified_json(
+        transport,
+        &run_url,
+        limits,
+        &mut aggregate_bytes,
+        deadline,
+        &mut raw_response_sha256s,
+        &mut api_request_ids,
+    )?;
+    let post_jobs_run = parse_run_record(&post_jobs_run_resp.json)?;
+    validate_post_jobs_latest_run(
+        &latest_run,
+        &attempt_run,
+        &post_jobs_run,
+        &repo_meta,
+        request,
+        target_attempt,
+    )?;
+
     let observed_at = OffsetDateTime::now_utc()
         .replace_nanosecond(0)
         .map_err(|_| CiError::InvalidPayload)?
@@ -249,8 +291,9 @@ pub fn observe_github_ci(
         transport.auth_mode(),
         Some(observed_at),
         &repo_meta,
+        &request.workflow_path,
         &attempt_run,
-        latest_run.run_attempt,
+        post_jobs_run.run_attempt,
         sibling_count,
         skipped_non_required_jobs,
         runs_pagination,
@@ -310,11 +353,22 @@ pub fn import_github_ci_bundle(
 
     let latest_run = parse_run_record(&bundle.run_response)?;
     validate_run_binding(&latest_run, &repo_meta, request, selected_run_id)?;
+    validate_matching_workflow_paths(
+        &selected_summary.path,
+        &latest_run.path,
+        &request.commit_sha,
+    )?;
     if latest_run.run_attempt < selected_summary.run_attempt
         || latest_run.workflow_id != selected_summary.workflow_id
         || latest_run.run_number != selected_summary.run_number
     {
         return Err(CiError::AttemptMismatch);
+    }
+    if selected_summary.run_attempt == latest_run.run_attempt {
+        verify_completed_success(
+            &selected_summary.status,
+            selected_summary.conclusion.as_deref(),
+        )?;
     }
 
     let target_attempt = match request.expected_attempt {
@@ -326,6 +380,8 @@ pub fn import_github_ci_bundle(
         }
         None => latest_run.run_attempt,
     };
+
+    verify_completed_success(&latest_run.status, latest_run.conclusion.as_deref())?;
 
     let attempt_run = parse_run_record(&bundle.attempt_response)?;
     validate_attempt_consistency(
@@ -348,6 +404,18 @@ pub fn import_github_ci_bundle(
     let (verified_jobs, skipped_non_required_jobs) =
         verify_run_and_jobs(&attempt_run, &all_jobs, request)?;
 
+    if let Some(ref post_val) = bundle.post_jobs_run_response {
+        let post_jobs_run = parse_run_record(post_val)?;
+        validate_post_jobs_latest_run(
+            &latest_run,
+            &attempt_run,
+            &post_jobs_run,
+            &repo_meta,
+            request,
+            target_attempt,
+        )?;
+    }
+
     let mut raw_digests = Vec::new();
     raw_digests.push(canonical_value_sha256(&bundle.repository_response)?);
     for page in &bundle.runs_pages {
@@ -366,6 +434,9 @@ pub fn import_github_ci_bundle(
         });
         raw_digests.push(canonical_value_sha256(&v)?);
     }
+    if let Some(ref post_val) = bundle.post_jobs_run_response {
+        raw_digests.push(canonical_value_sha256(post_val)?);
+    }
 
     build_record(
         EvidenceOrigin::ImportedUnauthenticatedJson,
@@ -376,6 +447,7 @@ pub fn import_github_ci_bundle(
         AuthMode::NoneLocalImport,
         None,
         &repo_meta,
+        &request.workflow_path,
         &attempt_run,
         latest_run.run_attempt,
         sibling_count,
@@ -404,6 +476,7 @@ fn build_record(
     auth_mode: AuthMode,
     observed_at: Option<String>,
     repo_meta: &RepoMeta,
+    canonical_workflow_path: &str,
     attempt_run: &RunRecord,
     latest_run_attempt: u64,
     sibling_runs_for_sha_and_workflow: u64,
@@ -434,7 +507,7 @@ fn build_record(
         repository_id: repo_meta.id,
         repository_private: repo_meta.private,
         commit_sha: attempt_run.head_sha.clone(),
-        workflow_path: attempt_run.path.clone(),
+        workflow_path: canonical_workflow_path.to_owned(),
         workflow_id: attempt_run.workflow_id,
         workflow_name: attempt_run.name.clone(),
         run_id: attempt_run.id,
@@ -843,39 +916,48 @@ fn parse_all_runs(
     Ok(runs)
 }
 
+fn normalized_workflow_path_and_ref<'a>(
+    raw_path: &'a str,
+    expected_commit: &str,
+) -> Result<(&'a str, Option<&'a str>), CiError> {
+    let (bare, ref_opt) = parse_github_workflow_path(raw_path).ok_or(CiError::WorkflowMismatch)?;
+    if let Some(ref_part) = ref_opt {
+        if ref_part.len() == 40
+            && ref_part.bytes().all(|b| b.is_ascii_hexdigit())
+            && ref_part != expected_commit
+        {
+            return Err(CiError::CommitMismatch);
+        }
+    }
+    Ok((bare, ref_opt))
+}
+
 fn select_target_run<'a>(
     runs: &'a [RunRecord],
     request: &CiEvidenceRequest,
 ) -> Result<(&'a RunRecord, u64), CiError> {
-    let matching: Vec<&RunRecord> = runs
-        .iter()
-        .filter(|r| {
-            r.path == request.workflow_path
+    let mut matching: Vec<&RunRecord> = Vec::new();
+    for r in runs {
+        if let Some((bare, _)) = parse_github_workflow_path(&r.path) {
+            if bare == request.workflow_path
                 && request
                     .expected_workflow_id
                     .is_none_or(|wf| r.workflow_id == wf)
-        })
-        .collect();
+            {
+                matching.push(r);
+            }
+        }
+    }
 
     if matching.is_empty() {
         return Err(CiError::NoMatchingRun);
     }
 
+    let matching_count = matching.len() as u64;
     if let Some(expected_run_id) = request.expected_run_id {
         let found = matching.into_iter().find(|r| r.id == expected_run_id);
         match found {
-            Some(run) => {
-                let count = runs
-                    .iter()
-                    .filter(|r| {
-                        r.path == request.workflow_path
-                            && request
-                                .expected_workflow_id
-                                .is_none_or(|wf| r.workflow_id == wf)
-                    })
-                    .count() as u64;
-                Ok((run, count))
-            }
+            Some(run) => Ok((run, matching_count)),
             None => Err(CiError::RunIdMismatch),
         }
     } else if matching.len() == 1 {
@@ -905,7 +987,8 @@ fn validate_run_binding(
     if run.head_sha != request.commit_sha {
         return Err(CiError::CommitMismatch);
     }
-    if !is_valid_workflow_path(&run.path) || run.path != request.workflow_path {
+    let (canonical_path, _) = normalized_workflow_path_and_ref(&run.path, &request.commit_sha)?;
+    if canonical_path != request.workflow_path {
         return Err(CiError::WorkflowMismatch);
     }
     if let Some(wf_id) = request.expected_workflow_id {
@@ -938,6 +1021,24 @@ fn validate_run_binding(
     Ok(())
 }
 
+fn validate_matching_workflow_paths(
+    left_path: &str,
+    right_path: &str,
+    expected_commit: &str,
+) -> Result<(), CiError> {
+    let (left_bare, left_ref) = normalized_workflow_path_and_ref(left_path, expected_commit)?;
+    let (right_bare, right_ref) = normalized_workflow_path_and_ref(right_path, expected_commit)?;
+    if left_bare != right_bare {
+        return Err(CiError::WorkflowMismatch);
+    }
+    if let (Some(lref), Some(rref)) = (left_ref, right_ref) {
+        if lref != rref {
+            return Err(CiError::WorkflowMismatch);
+        }
+    }
+    Ok(())
+}
+
 fn validate_attempt_consistency(
     latest_run: &RunRecord,
     attempt_run: &RunRecord,
@@ -946,13 +1047,49 @@ fn validate_attempt_consistency(
     target_attempt: u64,
 ) -> Result<(), CiError> {
     validate_run_binding(attempt_run, repo_meta, request, latest_run.id)?;
+    validate_matching_workflow_paths(&latest_run.path, &attempt_run.path, &request.commit_sha)?;
     if attempt_run.run_attempt != target_attempt
         || attempt_run.run_attempt != latest_run.run_attempt
         || attempt_run.workflow_id != latest_run.workflow_id
-        || attempt_run.path != latest_run.path
         || attempt_run.run_number != latest_run.run_number
     {
         return Err(CiError::AttemptMismatch);
+    }
+    // Reject contradictory run vs attempt status/conclusion before admitting evidence.
+    verify_completed_success(&latest_run.status, latest_run.conclusion.as_deref())?;
+    verify_completed_success(&attempt_run.status, attempt_run.conclusion.as_deref())?;
+    if latest_run.status != attempt_run.status || latest_run.conclusion != attempt_run.conclusion {
+        return Err(CiError::InvalidPayload);
+    }
+    Ok(())
+}
+
+fn validate_post_jobs_latest_run(
+    initial_latest_run: &RunRecord,
+    attempt_run: &RunRecord,
+    post_jobs_run: &RunRecord,
+    repo_meta: &RepoMeta,
+    request: &CiEvidenceRequest,
+    target_attempt: u64,
+) -> Result<(), CiError> {
+    validate_run_binding(post_jobs_run, repo_meta, request, initial_latest_run.id)?;
+    validate_matching_workflow_paths(
+        &initial_latest_run.path,
+        &post_jobs_run.path,
+        &request.commit_sha,
+    )?;
+    if post_jobs_run.run_attempt != target_attempt
+        || post_jobs_run.run_attempt != initial_latest_run.run_attempt
+        || post_jobs_run.workflow_id != initial_latest_run.workflow_id
+        || post_jobs_run.run_number != initial_latest_run.run_number
+    {
+        return Err(CiError::AttemptMismatch);
+    }
+    verify_completed_success(&post_jobs_run.status, post_jobs_run.conclusion.as_deref())?;
+    if post_jobs_run.status != attempt_run.status
+        || post_jobs_run.conclusion != attempt_run.conclusion
+    {
+        return Err(CiError::InvalidPayload);
     }
     Ok(())
 }

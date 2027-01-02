@@ -336,3 +336,62 @@ fn does_not_execute_target_or_leak_ambient_tokens() {
     assert!(!stdout_s.contains(ambient_a) && !stdout_s.contains(ambient_b));
     assert!(!stderr_s.contains(ambient_a) && !stderr_s.contains(ambient_b));
 }
+
+#[test]
+fn cli_enforces_p3c2a_contradiction_ref_normalization_and_post_jobs_snapshot() {
+    let dir = TempDir::new();
+
+    // 1. Contradictory run_response (failure) vs attempt_response (success) -> exit 1, no stdout.
+    let mut contradictory = valid_bundle();
+    contradictory["run_response"]["conclusion"] = json!("failure");
+    let out = run_import(&dir, &contradictory.to_string(), &[]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("CI_EVIDENCE_FAILED"));
+
+    // 2. Valid @main ref-qualified workflow path -> admitted as UNVERIFIED (exit 3) with canonical bare workflow_path.
+    let mut ref_ok = valid_bundle();
+    let qualified = format!("{WORKFLOW}@main");
+    ref_ok["runs_pages"][0]["workflow_runs"][0]["path"] = json!(qualified);
+    ref_ok["run_response"]["path"] = json!(qualified);
+    ref_ok["attempt_response"]["path"] = json!(qualified);
+    let out = run_import(&dir, &ref_ok.to_string(), &[]);
+    assert_eq!(out.status.code(), Some(3));
+    let ev: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(ev["workflow_path"], WORKFLOW);
+    assert_eq!(ev["evidence_origin"], "IMPORTED_UNAUTHENTICATED_JSON");
+    assert_eq!(ev["status"], "UNVERIFIED");
+    let ev_file = dir.0.join("ref_qualified_evidence.json");
+    fs::write(&ev_file, &out.stdout).unwrap();
+    let verify = Command::new(BIN)
+        .args([
+            "verify-ci-evidence",
+            "--evidence",
+            ev_file.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(verify.status.code(), Some(3));
+
+    // 3. Malformed @ref -> exit 4, empty stdout.
+    let mut ref_bad = valid_bundle();
+    let bad_path = format!("{WORKFLOW}@../escape");
+    ref_bad["runs_pages"][0]["workflow_runs"][0]["path"] = json!(bad_path);
+    ref_bad["run_response"]["path"] = json!(bad_path);
+    ref_bad["attempt_response"]["path"] = json!(bad_path);
+    let out = run_import(&dir, &ref_bad.to_string(), &[]);
+    assert_eq!(out.status.code(), Some(4));
+    assert!(out.stdout.is_empty());
+
+    // 4. Post-jobs snapshot shows superseded rerun attempt 2 (in_progress) -> exit 4, empty stdout.
+    let mut post_race = valid_bundle();
+    let mut superseded = post_race["run_response"].clone();
+    superseded["run_attempt"] = json!(2);
+    superseded["status"] = json!("in_progress");
+    superseded["conclusion"] = Value::Null;
+    post_race["post_jobs_run_response"] = superseded;
+    let out = run_import(&dir, &post_race.to_string(), &[]);
+    assert_eq!(out.status.code(), Some(4));
+    assert!(out.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("CI_EVIDENCE_ATTEMPT_MISMATCH"));
+}
