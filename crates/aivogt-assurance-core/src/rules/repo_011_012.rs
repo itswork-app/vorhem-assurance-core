@@ -9,9 +9,9 @@ use crate::parsers::dockerfile::{
 };
 use std::collections::BTreeMap;
 
-/// VORHEM-REPO-011: Container non-root declaration.
+/// AIVOGT-REPO-011: Container non-root declaration.
 pub fn eval_repo_011(ctx: &mut EvalContext<'_>) -> RuleResult {
-    let rule_id = "VORHEM-REPO-011";
+    let rule_id = "AIVOGT-REPO-011";
     let lim = vec!["Bounded final-stage literal USER declaration (including local stage inheritance) does not resolve base image config, named user UID, runtime container user or orchestrator security context.".to_string()];
 
     if !ctx.inventory.discovery_complete {
@@ -114,7 +114,7 @@ pub fn eval_repo_011(ctx: &mut EvalContext<'_>) -> RuleResult {
                         Some(content_sha256),
                         Some(byte_length),
                         Some(ToolIdentity {
-                            id: "vorhem-dockerfile-parser".to_string(),
+                            id: "aivogt-dockerfile-parser".to_string(),
                             version: SCANNER_VERSION.to_string(),
                         }),
                         ParserStatus::Failed,
@@ -187,7 +187,7 @@ pub fn eval_repo_011(ctx: &mut EvalContext<'_>) -> RuleResult {
                     Some(content_sha256),
                     Some(byte_length),
                     Some(ToolIdentity {
-                        id: "vorhem-dockerfile-parser".to_string(),
+                        id: "aivogt-dockerfile-parser".to_string(),
                         version: SCANNER_VERSION.to_string(),
                     }),
                     if disp == EvidenceDisposition::Accepted {
@@ -220,7 +220,7 @@ pub fn eval_repo_011(ctx: &mut EvalContext<'_>) -> RuleResult {
                     None,
                     entry.byte_length,
                     Some(ToolIdentity {
-                        id: "vorhem-dockerfile-parser".to_string(),
+                        id: "aivogt-dockerfile-parser".to_string(),
                         version: SCANNER_VERSION.to_string(),
                     }),
                     ParserStatus::Failed,
@@ -295,9 +295,9 @@ pub fn eval_repo_011(ctx: &mut EvalContext<'_>) -> RuleResult {
     }
 }
 
-/// VORHEM-REPO-012: Core project guidance presence (README + CONTRIBUTING).
+/// AIVOGT-REPO-012: Core project guidance presence (README + CONTRIBUTING).
 pub fn eval_repo_012(ctx: &mut EvalContext<'_>) -> RuleResult {
-    let rule_id = "VORHEM-REPO-012";
+    let rule_id = "AIVOGT-REPO-012";
     let readme_candidates = [
         "README",
         "README.md",
@@ -504,7 +504,7 @@ fn check_guidance_group(
                     Some(content_sha256),
                     Some(byte_length),
                     Some(ToolIdentity {
-                        id: "vorhem-utf8-reader".to_string(),
+                        id: "aivogt-utf8-reader".to_string(),
                         version: SCANNER_VERSION.to_string(),
                     }),
                     ParserStatus::Success,
@@ -536,7 +536,7 @@ fn check_guidance_group(
                     None,
                     entry.byte_length,
                     Some(ToolIdentity {
-                        id: "vorhem-utf8-reader".to_string(),
+                        id: "aivogt-utf8-reader".to_string(),
                         version: SCANNER_VERSION.to_string(),
                     }),
                     ParserStatus::Failed,

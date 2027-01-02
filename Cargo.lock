@@ -27,7 +27,7 @@ dependencies = [
 
 [[package]]
 name = "aivogt-assurance-cli"
-version = "0.1.0-alpha.29"
+version = "0.1.0-alpha.30"
 dependencies = [
  "libc",
  "serde_json",
@@ -37,7 +37,7 @@ dependencies = [
 
 [[package]]
 name = "aivogt-assurance-core"
-version = "0.1.0-alpha.29"
+version = "0.1.0-alpha.30"
 dependencies = [
  "hex",
  "jsonschema",
@@ -53,7 +53,7 @@ dependencies = [
 
 [[package]]
 name = "aivogt-ci-github"
-version = "0.1.0-alpha.29"
+version = "0.1.0-alpha.30"
 dependencies = [
  "hex",
  "libc",

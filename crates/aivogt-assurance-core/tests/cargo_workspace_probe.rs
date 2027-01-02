@@ -22,7 +22,7 @@ const MEMBER: &str = "[package]\nname='demo'\nversion='0.1.0'\n";
 const ROOT: &str = "[workspace]\nmembers=['crates/demo']\nresolver='2'\n";
 fn scan(files: &[(&str, &str)]) -> AssuranceReport {
     let f = Fixture(std::env::temp_dir().join(format!(
-        "vorhem_cargo_workspace_{}_{}",
+        "aivogt_cargo_workspace_{}_{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     )));
@@ -81,7 +81,7 @@ fn result(root: &str, member: &str, extra: &[(&str, &str)]) -> AssuranceReport {
 fn outcome(r: &AssuranceReport) -> RuleOutcome {
     r.rules
         .iter()
-        .find(|r| r.rule_id == "VORHEM-REPO-004")
+        .find(|r| r.rule_id == "AIVOGT-REPO-004")
         .unwrap()
         .outcome
 }
@@ -91,7 +91,7 @@ fn explicit_member_pass_and_hash_evidence() {
     assert_eq!(outcome(&r), RuleOutcome::Pass);
     for path in ["Cargo.toml", "crates/demo/Cargo.toml"] {
         assert!(
-            r.evidence.iter().any(|e| e.rule_id == "VORHEM-REPO-004"
+            r.evidence.iter().any(|e| e.rule_id == "AIVOGT-REPO-004"
                 && e.source_locator.path.as_deref() == Some(path)
                 && e.content_sha256.is_some()
                 && e.parser_status == ParserStatus::Success
@@ -99,7 +99,7 @@ fn explicit_member_pass_and_hash_evidence() {
             "missing hash for {path}"
         );
     }
-    assert!(r.evidence.iter().any(|e| e.rule_id == "VORHEM-REPO-004"
+    assert!(r.evidence.iter().any(|e| e.rule_id == "AIVOGT-REPO-004"
         && e.source_locator.path.as_deref() == Some("Cargo.lock")
         && matches!(e.facts.get("workspace_attribution"), Some(FactValue::String(s)) if s == "explicit_literal_membership")
         && matches!(e.facts.get("manifest_path"), Some(FactValue::String(s)) if s == "crates/demo/Cargo.toml")));

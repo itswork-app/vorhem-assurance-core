@@ -8,6 +8,20 @@ use serde_json::Value;
 
 const MAX_JSON_BYTES: usize = 256 * 1024;
 
+// Support a deliberately narrow stable Bun release pin (MAJOR.MINOR.PATCH).
+// No ranges, tags, pre-release/build suffixes or numeric overflow are inferred.
+fn bounded_bun_version(version: &str) -> bool {
+    let mut components = version.split('.');
+    (0..3).all(|_| {
+        components.next().is_some_and(|component| {
+            !component.is_empty()
+                && component.bytes().all(|b| b.is_ascii_digit())
+                && (component.len() == 1 || !component.starts_with('0'))
+                && component.parse::<u64>().is_ok()
+        })
+    }) && components.next().is_none()
+}
+
 pub(crate) fn classify_manifest(
     bytes: &[u8],
     limits: &ResourceLimits,
@@ -38,7 +52,12 @@ pub(crate) fn classify_manifest(
     let manager_matches = match obj.get("packageManager") {
         None => true,
         Some(Value::String(s)) => s.split_once('@').is_some_and(|(name, version)| {
-            name == manager && version.as_bytes().first().is_some_and(u8::is_ascii_digit)
+            name == manager
+                && if manager == "bun" {
+                    bounded_bun_version(version)
+                } else {
+                    version.as_bytes().first().is_some_and(u8::is_ascii_digit)
+                }
         }),
         _ => false,
     };

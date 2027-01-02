@@ -20,7 +20,7 @@ impl Drop for Fixture {
 }
 fn scan(files: &[(&str, &str)]) -> AssuranceReport {
     let f = Fixture(std::env::temp_dir().join(format!(
-        "vorhem_js_workspace_{}_{}",
+        "aivogt_js_workspace_{}_{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     )));
@@ -85,7 +85,7 @@ fn result(root: &str, member: &str, lock: &str, extra: &[(&str, &str)]) -> Assur
 fn outcome(r: &AssuranceReport) -> RuleOutcome {
     r.rules
         .iter()
-        .find(|r| r.rule_id == "VORHEM-REPO-004")
+        .find(|r| r.rule_id == "AIVOGT-REPO-004")
         .unwrap()
         .outcome
 }
@@ -93,7 +93,7 @@ fn proof(r: &AssuranceReport, lock: &str) {
     assert_eq!(outcome(r), RuleOutcome::Pass);
     for path in ["package.json", "packages/demo/package.json"] {
         assert!(
-            r.evidence.iter().any(|e| e.rule_id == "VORHEM-REPO-004"
+            r.evidence.iter().any(|e| e.rule_id == "AIVOGT-REPO-004"
                 && e.source_locator.path.as_deref() == Some(path)
                 && e.content_sha256.is_some()
                 && e.parser_status == ParserStatus::Success
@@ -101,7 +101,7 @@ fn proof(r: &AssuranceReport, lock: &str) {
             "missing proof {path}"
         );
     }
-    assert!(r.evidence.iter().any(|e|e.rule_id=="VORHEM-REPO-004" && e.source_locator.path.as_deref()==Some(lock) && matches!(e.facts.get("workspace_attribution"),Some(FactValue::String(s)) if s=="explicit_literal_membership") && matches!(e.facts.get("manifest_path"),Some(FactValue::String(s)) if s=="packages/demo/package.json")));
+    assert!(r.evidence.iter().any(|e|e.rule_id=="AIVOGT-REPO-004" && e.source_locator.path.as_deref()==Some(lock) && matches!(e.facts.get("workspace_attribution"),Some(FactValue::String(s)) if s=="explicit_literal_membership") && matches!(e.facts.get("manifest_path"),Some(FactValue::String(s)) if s=="packages/demo/package.json")));
 }
 #[test]
 fn npm_explicit_member() {
@@ -411,7 +411,7 @@ fn pnpm_result(config: &str, extra: &[(&str, &str)]) -> AssuranceReport {
 fn pnpm_literal_member() {
     let r = pnpm_result(PNPM_CFG, &[]);
     proof(&r, PNPM);
-    assert!(r.evidence.iter().any(|e| e.rule_id == "VORHEM-REPO-004"
+    assert!(r.evidence.iter().any(|e| e.rule_id == "AIVOGT-REPO-004"
         && e.source_locator.path.as_deref() == Some("pnpm-workspace.yaml")
         && e.content_sha256.is_some()
         && e.parser_status == ParserStatus::Success
@@ -504,6 +504,105 @@ fn pnpm_oversized_yaml() {
             &format!("{PNPM_CFG}\n#{}", "x".repeat(256 * 1024)),
             &[]
         )),
+        RuleOutcome::Unverified
+    );
+}
+
+#[test]
+fn bun_canonical_and_legacy_presence_and_bounded_workspaces() {
+    for lock in ["bun.lock", "bun.lockb"] {
+        assert_eq!(
+            outcome(&scan(&[("package.json", MEMBER), (lock, "synthetic")])),
+            RuleOutcome::Pass
+        );
+        proof(&result(ROOT, MEMBER, lock, &[]), lock);
+        assert_eq!(
+            outcome(&result(
+                r#"{"name":"root","workspaces":["packages/*"]}"#,
+                MEMBER,
+                lock,
+                &[]
+            )),
+            RuleOutcome::Unverified
+        );
+        assert_eq!(
+            outcome(&result(ROOT, MEMBER, lock, &[("bunfig.toml", "[install]")])),
+            RuleOutcome::Unverified
+        );
+    }
+    assert_eq!(
+        outcome(&scan(&[
+            ("package.json", MEMBER),
+            ("bun.lock", "a"),
+            ("bun.lockb", "b")
+        ])),
+        RuleOutcome::Unverified
+    );
+    assert_eq!(
+        outcome(&scan(&[("package.json", MEMBER), ("BUN.LOCK", "a")])),
+        RuleOutcome::Unverified
+    );
+    assert_eq!(
+        outcome(&result(
+            ROOT,
+            MEMBER,
+            "bun.lock",
+            &[("package-lock.json", "{}")]
+        )),
+        RuleOutcome::Unverified
+    );
+    #[cfg(unix)]
+    assert_eq!(
+        outcome(&scan(&[
+            ("package.json", MEMBER),
+            ("bun.lock", "@symlink:missing")
+        ])),
+        RuleOutcome::Unverified
+    );
+}
+
+#[test]
+fn bun_explicit_manager_pin_must_be_bounded_stable_release() {
+    for version in ["1.2.3", "0.0.0", "12.34.56"] {
+        let root = format!(
+            r#"{{"name":"root","workspaces":["packages/demo"],"packageManager":"bun@{version}"}}"#
+        );
+        let member =
+            format!(r#"{{"name":"demo","version":"1.0.0","packageManager":"bun@{version}"}}"#);
+        proof(&result(&root, &member, "bun.lock", &[]), "bun.lock");
+    }
+    for version in [
+        "1not-version",
+        "1",
+        "1.2",
+        "1.2.3.4",
+        "01.2.3",
+        "1.2.03",
+        "1.2.3-canary.1",
+        "1.2.3+sha",
+        "1.*.0",
+        "18446744073709551616.2.3",
+        "1.2.-3",
+    ] {
+        let root = format!(
+            r#"{{"name":"root","workspaces":["packages/demo"],"packageManager":"bun@{version}"}}"#
+        );
+        let member =
+            format!(r#"{{"name":"demo","version":"1.0.0","packageManager":"bun@{version}"}}"#);
+        assert_eq!(
+            outcome(&result(&root, MEMBER, "bun.lock", &[])),
+            RuleOutcome::Unverified,
+            "root {version}"
+        );
+        assert_eq!(
+            outcome(&result(ROOT, &member, "bun.lock", &[])),
+            RuleOutcome::Unverified,
+            "member {version}"
+        );
+    }
+    let conflicting = r#"{"name":"demo","version":"1.0.0","packageManager":"npm@11.0.0"}"#;
+    assert_eq!(
+        outcome(&result(ROOT, conflicting, "bun.lock", &[])),
         RuleOutcome::Unverified
     );
 }

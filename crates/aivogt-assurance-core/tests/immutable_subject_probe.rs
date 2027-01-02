@@ -71,13 +71,13 @@ fn immutable_subject_must_not_accept_local_replace_ref() {
     let subject = report
         .rules
         .iter()
-        .find(|r| r.rule_id == "VORHEM-REPO-001")
+        .find(|r| r.rule_id == "AIVOGT-REPO-001")
         .unwrap()
         .outcome;
     let security = report
         .rules
         .iter()
-        .find(|r| r.rule_id == "VORHEM-REPO-002")
+        .find(|r| r.rule_id == "AIVOGT-REPO-002")
         .unwrap()
         .outcome;
     eprintln!(

@@ -63,7 +63,7 @@ fn dependent_unverified(r: &aivogt_assurance_core::model::AssuranceReport) {
     assert!(
         r.rules
             .iter()
-            .filter(|x| x.rule_id != "VORHEM-REPO-001")
+            .filter(|x| x.rule_id != "AIVOGT-REPO-001")
             .all(|x| x.outcome == RuleOutcome::Unverified),
         "dependent rule verdicts must not rely on incomplete resource-limited evidence"
     );
@@ -156,7 +156,7 @@ fn validator_rejects_incomplete_report_with_rehashed_dependent_pass() {
     assert!(report
         .rules
         .iter()
-        .any(|r| r.rule_id != "VORHEM-REPO-001" && r.outcome == RuleOutcome::Pass));
+        .any(|r| r.rule_id != "AIVOGT-REPO-001" && r.outcome == RuleOutcome::Pass));
     report.coverage.discovery_complete = false;
     report.coverage.pagination_complete = false;
     report.assessment.status = AssessmentStatus::Incomplete;

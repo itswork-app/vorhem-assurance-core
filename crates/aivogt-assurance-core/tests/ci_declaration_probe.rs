@@ -18,7 +18,7 @@ impl Drop for Fixture {
 }
 fn scan(files: &[(&str, &str)]) -> AssuranceReport {
     let f = Fixture(std::env::temp_dir().join(format!(
-        "vorhem_ci_decl_{}_{}",
+        "aivogt_ci_decl_{}_{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     )));
@@ -71,8 +71,8 @@ fn outcome(r: &AssuranceReport, id: &str) -> RuleOutcome {
     r.rules.iter().find(|r| r.rule_id == id).unwrap().outcome
 }
 
-const DEP: &str = "VORHEM-REPO-005";
-const CI: &str = "VORHEM-REPO-006";
+const DEP: &str = "AIVOGT-REPO-005";
+const CI: &str = "AIVOGT-REPO-006";
 const D: &str = ".github/dependabot.yml";
 const W: &str = ".github/workflows/ci.yml";
 const CONFIG: &str = "version: 2\nupdates:\n  - package-ecosystem: cargo\n    directory: /\n    schedule:\n      interval: weekly\n";
@@ -307,7 +307,7 @@ fn ctest_parallel_numeric_sign_and_supported_grammar() {
     }
 }
 
-const PUB: &str = "VORHEM-REPO-004";
+const PUB: &str = "AIVOGT-REPO-004";
 const PUBSPEC: &str = "name: demo\nenvironment:\n  sdk: '>=3.6.0 <4.0.0'\n";
 const PUBLOCK: &str = "packages: {}\nsdks:\n  dart: '>=3.6.0 <4.0.0'\n";
 
@@ -567,5 +567,30 @@ fn dart_flutter_directory_targets_and_same_root_targets_supported() {
             ),
         ]);
         assert_eq!(outcome(&r, CI), expected, "{cmd}");
+    }
+}
+
+#[test]
+fn bun_literal_declaration_only() {
+    for command in ["bun test", "bun run test"] {
+        assert_eq!(
+            outcome(&scan(&[(W, &workflow(&format!("run: {command}")))]), CI),
+            RuleOutcome::Pass
+        );
+    }
+    for command in [
+        "bun test --help",
+        "bun test --dry-run",
+        "bun run test --help",
+        "bun test --unknown",
+        "bun run test -- list",
+        "echo bun test",
+        "bun test && echo done",
+    ] {
+        assert_ne!(
+            outcome(&scan(&[(W, &workflow(&format!("run: {command}")))]), CI),
+            RuleOutcome::Pass,
+            "{command}"
+        );
     }
 }

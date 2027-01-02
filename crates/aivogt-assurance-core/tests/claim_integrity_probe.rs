@@ -22,7 +22,7 @@ impl Drop for Fixture {
 }
 fn report() -> AssuranceReport {
     let p = std::env::temp_dir().join(format!(
-        "vorhem_claim_{}_{}",
+        "aivogt_claim_{}_{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
@@ -86,7 +86,7 @@ fn independent_minimal_fixture_outcomes() {
     ];
     assert_eq!(r.rules.len(), expected.len());
     for (n, outcome) in expected {
-        let id = format!("VORHEM-REPO-{n:03}");
+        let id = format!("AIVOGT-REPO-{n:03}");
         let actual = r
             .rules
             .iter()
@@ -99,7 +99,7 @@ fn independent_minimal_fixture_outcomes() {
 #[test]
 fn missing_rule_cannot_be_hidden() {
     let mut r = report();
-    let id = "VORHEM-REPO-003";
+    let id = "AIVOGT-REPO-003";
     r.rules.retain(|x| x.rule_id != id);
     r.evidence.retain(|x| x.rule_id != id);
     r.findings.retain(|x| x.rule_id != id);
@@ -132,7 +132,7 @@ fn completed_cannot_hide_unverified_rule() {
     let mut r = report();
     r.rules
         .iter_mut()
-        .find(|x| x.rule_id == "VORHEM-REPO-008")
+        .find(|x| x.rule_id == "AIVOGT-REPO-008")
         .unwrap()
         .outcome = RuleOutcome::Unverified;
     must_reject(r);
@@ -170,7 +170,7 @@ fn failed_parser_cannot_support_accepted_pass() {
     let id = r
         .rules
         .iter()
-        .find(|x| x.rule_id == "VORHEM-REPO-002")
+        .find(|x| x.rule_id == "AIVOGT-REPO-002")
         .unwrap()
         .evidence_refs[0]
         .clone();
@@ -198,7 +198,7 @@ fn not_applicable_rule_still_needs_evidence() {
     let mut r = report();
     r.rules
         .iter_mut()
-        .find(|x| x.rule_id == "VORHEM-REPO-008")
+        .find(|x| x.rule_id == "AIVOGT-REPO-008")
         .unwrap()
         .evidence_refs
         .clear();

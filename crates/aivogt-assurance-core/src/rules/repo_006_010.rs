@@ -129,11 +129,11 @@ fn workflow_is_valid_yaml(wf: &ParsedWorkflow) -> bool {
 fn record_bad_workflow(ctx: &mut EvalContext<'_>, rule_id: &str, wf: &ParsedWorkflow) -> String {
     let strict_tag = matches!(
         rule_id,
-        "VORHEM-REPO-006"
-            | "VORHEM-REPO-007"
-            | "VORHEM-REPO-008"
-            | "VORHEM-REPO-009"
-            | "VORHEM-REPO-010"
+        "AIVOGT-REPO-006"
+            | "AIVOGT-REPO-007"
+            | "AIVOGT-REPO-008"
+            | "AIVOGT-REPO-009"
+            | "AIVOGT-REPO-010"
     ) && wf
         .report
         .as_ref()
@@ -172,7 +172,7 @@ fn record_bad_workflow(ctx: &mut EvalContext<'_>, rule_id: &str, wf: &ParsedWork
         wf.content_sha256.clone(),
         wf.byte_length,
         Some(ToolIdentity {
-            id: "vorhem-yaml-safe".to_string(),
+            id: "aivogt-yaml-safe".to_string(),
             version: SCANNER_VERSION.to_string(),
         }),
         status,
@@ -182,9 +182,9 @@ fn record_bad_workflow(ctx: &mut EvalContext<'_>, rule_id: &str, wf: &ParsedWork
     )
 }
 
-/// VORHEM-REPO-006: CI workflow presence and test-command declaration.
+/// AIVOGT-REPO-006: CI workflow presence and test-command declaration.
 pub fn eval_repo_006(ctx: &mut EvalContext<'_>, workflows: &[ParsedWorkflow]) -> RuleResult {
-    let rule_id = "VORHEM-REPO-006";
+    let rule_id = "AIVOGT-REPO-006";
     let lim = vec![
         "Test command declarations do not prove tests ran, passed, or achieved coverage."
             .to_string(),
@@ -316,7 +316,7 @@ pub fn eval_repo_006(ctx: &mut EvalContext<'_>, workflows: &[ParsedWorkflow]) ->
                 wf.content_sha256.clone(),
                 wf.byte_length,
                 Some(ToolIdentity {
-                    id: "vorhem-yaml-safe".to_string(),
+                    id: "aivogt-yaml-safe".to_string(),
                     version: SCANNER_VERSION.to_string(),
                 }),
                 ParserStatus::Success,
@@ -353,7 +353,7 @@ pub fn eval_repo_006(ctx: &mut EvalContext<'_>, workflows: &[ParsedWorkflow]) ->
                     wf.content_sha256.clone(),
                     wf.byte_length,
                     Some(ToolIdentity {
-                        id: "vorhem-yaml-safe".to_string(),
+                        id: "aivogt-yaml-safe".to_string(),
                         version: SCANNER_VERSION.to_string(),
                     }),
                     ParserStatus::Success,
@@ -394,7 +394,7 @@ pub fn eval_repo_006(ctx: &mut EvalContext<'_>, workflows: &[ParsedWorkflow]) ->
             &rule,
             "CI workflows lack confirmed test declaration",
             "Workflows exist, but either no recognized test command was declared or some workflows failed safe parsing.",
-            "Declare explicit test commands (e.g., cargo test, npm test, pytest, go test, flutter test, dart test) in a valid workflow step.",
+            "Declare explicit test commands (e.g., cargo test, npm test, bun test, pytest, go test, flutter test, dart test) in a valid workflow step.",
         );
         rule
     } else {
@@ -435,6 +435,8 @@ fn match_test_command(cmd: &str) -> Option<&'static str> {
         (&["pnpm", "test"], "pnpm_test"),
         (&["pnpm", "run", "test"], "pnpm_run_test"),
         (&["yarn", "test"], "yarn_test"),
+        (&["bun", "test"], "bun_test"),
+        (&["bun", "run", "test"], "bun_run_test"),
         (&["pytest"], "pytest"),
         (&["python", "-m", "pytest"], "python_pytest"),
         (&["python", "-m", "unittest"], "python_unittest"),
@@ -459,6 +461,7 @@ fn match_test_command(cmd: &str) -> Option<&'static str> {
         return None;
     }
     let supported = match *id {
+        "bun_test" | "bun_run_test" => args.is_empty(),
         "flutter_test" | "dart_test" => bounded_dart_test_args(args, *id == "flutter_test"),
         "go_test" => bounded_test_args(
             args,
@@ -676,7 +679,7 @@ fn record_unclassified_workflow(
         wf.content_sha256.clone(),
         wf.byte_length,
         Some(ToolIdentity {
-            id: "vorhem-yaml-safe".into(),
+            id: "aivogt-yaml-safe".into(),
             version: SCANNER_VERSION.into(),
         }),
         ParserStatus::Success,
@@ -704,9 +707,9 @@ fn accepted_failure_evidence(
     }
 }
 
-/// VORHEM-REPO-007: Explicit GitHub Actions token permissions.
+/// AIVOGT-REPO-007: Explicit GitHub Actions token permissions.
 pub fn eval_repo_007(ctx: &mut EvalContext<'_>, workflows: &[ParsedWorkflow]) -> RuleResult {
-    let rule_id = "VORHEM-REPO-007";
+    let rule_id = "AIVOGT-REPO-007";
     let mut lim = vec!["Static workflow permission declarations do not prove effective repository/org runtime token policy.".to_string()];
 
     if workflow_selection_ambiguous(ctx) {
@@ -822,7 +825,7 @@ pub fn eval_repo_007(ctx: &mut EvalContext<'_>, workflows: &[ParsedWorkflow]) ->
                 wf.content_sha256.clone(),
                 wf.byte_length,
                 Some(ToolIdentity {
-                    id: "vorhem-yaml-safe".to_string(),
+                    id: "aivogt-yaml-safe".to_string(),
                     version: SCANNER_VERSION.to_string(),
                 }),
                 ParserStatus::Success,
@@ -903,7 +906,7 @@ pub fn eval_repo_007(ctx: &mut EvalContext<'_>, workflows: &[ParsedWorkflow]) ->
                     wf.content_sha256.clone(),
                     wf.byte_length,
                     Some(ToolIdentity {
-                        id: "vorhem-yaml-safe".to_string(),
+                        id: "aivogt-yaml-safe".to_string(),
                         version: SCANNER_VERSION.to_string(),
                     }),
                     ParserStatus::Success,
@@ -1042,9 +1045,9 @@ fn classify_permissions_node(node: Option<&LocatedNode>) -> PermClass {
     }
 }
 
-/// VORHEM-REPO-008: Third-party action immutable SHA pinning.
+/// AIVOGT-REPO-008: Third-party action immutable SHA pinning.
 pub fn eval_repo_008(ctx: &mut EvalContext<'_>, workflows: &[ParsedWorkflow]) -> RuleResult {
-    let rule_id = "VORHEM-REPO-008";
+    let rule_id = "AIVOGT-REPO-008";
     let mut lim = vec!["Literal full SHA or digest syntax is a static pinning signal; it does not verify the object, publisher, transitive dependencies or absence of vulnerabilities.".to_string()];
 
     if workflow_selection_ambiguous(ctx) {
@@ -1435,7 +1438,7 @@ fn classify_and_record_uses(
         wf.content_sha256.clone(),
         wf.byte_length,
         Some(ToolIdentity {
-            id: "vorhem-yaml-safe".to_string(),
+            id: "aivogt-yaml-safe".to_string(),
             version: SCANNER_VERSION.to_string(),
         }),
         ParserStatus::Success,
@@ -1449,9 +1452,9 @@ fn classify_and_record_uses(
     ));
 }
 
-/// VORHEM-REPO-009: Checkout credential persistence setting.
+/// AIVOGT-REPO-009: Checkout credential persistence setting.
 pub fn eval_repo_009(ctx: &mut EvalContext<'_>, workflows: &[ParsedWorkflow]) -> RuleResult {
-    let rule_id = "VORHEM-REPO-009";
+    let rule_id = "AIVOGT-REPO-009";
     let mut lim = vec!["Direct checkout input declarations only; do not prove actual action version, credential lifetime, token revocation or full secret protection. Omitted input is unverified (documented upstream default is enabled).".to_string()];
 
     if workflow_selection_ambiguous(ctx) {
@@ -1650,7 +1653,7 @@ pub fn eval_repo_009(ctx: &mut EvalContext<'_>, workflows: &[ParsedWorkflow]) ->
                     wf.content_sha256.clone(),
                     wf.byte_length,
                     Some(ToolIdentity {
-                        id: "vorhem-yaml-safe".to_string(),
+                        id: "aivogt-yaml-safe".to_string(),
                         version: SCANNER_VERSION.to_string(),
                     }),
                     ParserStatus::Success,
@@ -1831,9 +1834,9 @@ fn classify_checkout_reference(value: &str) -> CheckoutRef {
     }
 }
 
-/// VORHEM-REPO-010: Privileged workflow trigger review signal.
+/// AIVOGT-REPO-010: Privileged workflow trigger review signal.
 pub fn eval_repo_010(ctx: &mut EvalContext<'_>, workflows: &[ParsedWorkflow]) -> RuleResult {
-    let rule_id = "VORHEM-REPO-010";
+    let rule_id = "AIVOGT-REPO-010";
     let mut lim = vec!["Static direct trigger/ref declaration signal only, not proof of checkout execution, provider guard behavior, exploitability or complete threat modeling.".to_string()];
 
     if workflow_selection_ambiguous(ctx) {
@@ -1962,7 +1965,7 @@ pub fn eval_repo_010(ctx: &mut EvalContext<'_>, workflows: &[ParsedWorkflow]) ->
                 wf.content_sha256.clone(),
                 wf.byte_length,
                 Some(ToolIdentity {
-                    id: "vorhem-yaml-safe".to_string(),
+                    id: "aivogt-yaml-safe".to_string(),
                     version: SCANNER_VERSION.to_string(),
                 }),
                 ParserStatus::Success,
@@ -2004,7 +2007,7 @@ pub fn eval_repo_010(ctx: &mut EvalContext<'_>, workflows: &[ParsedWorkflow]) ->
                 wf.content_sha256.clone(),
                 wf.byte_length,
                 Some(ToolIdentity {
-                    id: "vorhem-yaml-safe".to_string(),
+                    id: "aivogt-yaml-safe".to_string(),
                     version: SCANNER_VERSION.to_string(),
                 }),
                 ParserStatus::Success,
@@ -2037,7 +2040,7 @@ pub fn eval_repo_010(ctx: &mut EvalContext<'_>, workflows: &[ParsedWorkflow]) ->
                 wf.content_sha256.clone(),
                 wf.byte_length,
                 Some(ToolIdentity {
-                    id: "vorhem-yaml-safe".to_string(),
+                    id: "aivogt-yaml-safe".to_string(),
                     version: SCANNER_VERSION.to_string(),
                 }),
                 ParserStatus::Success,

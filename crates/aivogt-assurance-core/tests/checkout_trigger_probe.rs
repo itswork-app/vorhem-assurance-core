@@ -18,7 +18,7 @@ impl Drop for Fixture {
 }
 fn scan(files: &[(&str, &str)]) -> AssuranceReport {
     let f = Fixture(std::env::temp_dir().join(format!(
-        "vorhem_checkout_trigger_{}_{}",
+        "aivogt_checkout_trigger_{}_{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     )));
@@ -71,8 +71,8 @@ fn outcome(r: &AssuranceReport, id: &str) -> RuleOutcome {
     r.rules.iter().find(|r| r.rule_id == id).unwrap().outcome
 }
 
-const C: &str = "VORHEM-REPO-009";
-const T: &str = "VORHEM-REPO-010";
+const C: &str = "AIVOGT-REPO-009";
+const T: &str = "AIVOGT-REPO-010";
 const W: &str = ".github/workflows/ci.yml";
 fn workflow(on: &str, step: &str) -> String {
     format!("name: CI\non: {on}\npermissions: {{}}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n{step}")
@@ -244,8 +244,8 @@ fn mixed_failure_claims_only_accepted() {
     let rt = scan(&[(W, &h), (".github/workflows/other.yml", &invalid)]);
     for (report, id) in [
         (&r, C),
-        (&r, "VORHEM-REPO-008"),
-        (&rp, "VORHEM-REPO-007"),
+        (&r, "AIVOGT-REPO-008"),
+        (&rp, "AIVOGT-REPO-007"),
         (&rt, T),
     ] {
         let rule = report.rules.iter().find(|r| r.rule_id == id).unwrap();

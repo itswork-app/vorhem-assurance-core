@@ -4,11 +4,11 @@
 
 AivoGT Assurance Core is an early-stage open-source project exploring deterministic, developer-friendly software outcome assurance. The goal is to help humans and AI-assisted development teams verify an exact immutable software revision against declared requirements and traceable evidence, with clear coverage and limitations.
 
-The public repository was renamed from `itswork-app/vorhem-assurance-core` to `itswork-app/aivogt-assurance-core`. AivoGT is the project brand; VORHEM is an independent consumer. Existing serialized report, evidence, rule and profile identifiers remain historical protocol names, not branding.
+The public repository was renamed from `itswork-app/vorhem-assurance-core` to `itswork-app/aivogt-assurance-core`. AivoGT is the project brand; VORHEM is an independent consumer. Current serialized report, evidence, rule and profile identifiers use AIVOGT; historical reports require a rescan rather than relabeling.
 
 ## Project status
 
-This repository contains an unreleased Rust core, offline CLI and report schema candidate (0.1.0-alpha.29). SDKs and a benchmark harness are not included. The verifier, CLI and schema are not yet released. No production readiness, correctness, independent certification or ISO conformity is claimed. Do not use unreleased interfaces as a security boundary.
+This repository contains an unreleased Rust core, offline CLI and report schema candidate (0.1.0-alpha.30). SDKs and a benchmark harness are not included. The verifier, CLI and schema are not yet released. No production readiness, correctness, independent certification or ISO conformity is claimed. Do not use unreleased interfaces as a security boundary.
 
 ## Design principles
 

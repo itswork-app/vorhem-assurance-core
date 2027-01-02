@@ -1,6 +1,6 @@
-# P3-C.2 GitHub Actions read-only CI evidence boundary (contract 0.1.0, unreleased candidate)
+# GitHub Actions read-only CI evidence boundary (contract 0.2.0, unreleased candidate)
 
-Base `b3d774ce0869f7b9741dc798c8962f58aa439fe5` (`main`). Contract ID `urn:vorhem:assurance:ci-evidence:github-actions:0.1`, version `0.1.0`. Implemented in the separate workspace crate `aivogt-ci-github` and exposed via sidecar CLI subcommands on `aivogt-assurance`. No changes to `aivogt-assurance-core` rules, verdicts, rule pack (`0.1.16`), report schema (`0.18.0`), or third-party dependencies. No SaaS, no hosted service, and no target code execution.
+Historical P3-C.2 baseline: Base `b3d774ce0869f7b9741dc798c8962f58aa439fe5` (`main`). Contract ID `urn:vorhem:assurance:ci-evidence:github-actions:0.1`, version `0.1.0`. Implemented in the separate workspace crate `aivogt-ci-github` and exposed via sidecar CLI subcommands on `aivogt-assurance`. No changes to `aivogt-assurance-core` rules, verdicts, rule pack (`0.1.16`), report schema (`0.18.0`), or third-party dependencies. No SaaS, no hosted service, and no target code execution.
 
 ## Architectural boundary and non-claims
 
@@ -65,7 +65,7 @@ All inputs and responses are parsed with strict JSON rules (UTF-8, no duplicate 
 
 ```json
 {
-  "bundle_version": "0.1.0",
+  "bundle_version": "0.2.0",
   "source_declaration": "unauthenticated-exported-github-api-json",
   "repository_response": { },
   "runs_pages": [ { "page": 1, "total_count": 1, "workflow_runs": [ ] } ],
@@ -98,3 +98,5 @@ All inputs and responses are parsed with strict JSON rules (UTF-8, no duplicate 
 - Live observation trusts the local system `curl` binary, OS TLS CA store, DNS/network path to `api.github.com`, and GitHub's REST API honesty. It does not perform cryptographic provenance signing, Sigstore/SLSA attestation verification, or log inspection.
 - Non-required step failures hidden by `continue-on-error: true` are not detected unless listed via `--require-step`.
 - Linux x86_64 is the tested platform; Windows/macOS live transport and independent maintainer review remain open.
+
+Current alpha.30 contract: `urn:aivogt:assurance:ci-evidence:github-actions:0.2`, version `0.2.0`. Historical 0.1 bundles and records are rejected rather than relabeled; recollect or re-import trusted original data under the current contract. Independent sidecar semantics otherwise unchanged. Third-party zizmor IDs are unchanged.

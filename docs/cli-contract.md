@@ -1,6 +1,6 @@
 # Offline CLI contract
 
-Status: unreleased candidate 0.1.0-alpha.29. The executable is `aivogt-assurance`. The CLI depends on the version-matched core and its embedded report schema, not any hosted API.
+Status: unreleased candidate 0.1.0-alpha.30. The executable is `aivogt-assurance`. The CLI depends on the version-matched core and its embedded report schema, not any hosted API.
 
 ## Build and use
 

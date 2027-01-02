@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
-pub const CI_EVIDENCE_CONTRACT_ID: &str = "urn:vorhem:assurance:ci-evidence:github-actions:0.1";
-pub const CI_EVIDENCE_CONTRACT_VERSION: &str = "0.1.0";
+pub const CI_EVIDENCE_CONTRACT_ID: &str = "urn:aivogt:assurance:ci-evidence:github-actions:0.2";
+pub const CI_EVIDENCE_CONTRACT_VERSION: &str = "0.2.0";
 pub const GITHUB_API_ORIGIN: &str = "https://api.github.com";
 pub const GITHUB_API_VERSION: &str = "2022-11-28";
 pub const DIGEST_ALGORITHM: &str = "sha-256+jcs-projection-v1";

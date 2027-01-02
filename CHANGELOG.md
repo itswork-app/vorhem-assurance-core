@@ -2,6 +2,11 @@
 
 This project follows Semantic Versioning for the package, with profile, rule pack and report schema versions tracked separately. Public release requires rights, compatibility and independent evidence review.
 
+## Unreleased — 0.1.0-alpha.30 AIVOGT namespace and Bun declarations
+
+- Break report compatibility explicitly: schema 0.19.0, profile 0.2.0, rule pack 0.1.17; migrate current emitted AIVOGT identifiers and require a new scan for legacy reports.
+- Rule 004 v0.1.7 admits canonical Bun text/legacy binary lockfile presence and bounded explicit root membership; Rule 006 v0.1.6 admits direct literal Bun test declarations only. Dart lockless purpose remains unverified. CI evidence sidecar contract 0.2.0 rejects 0.1.0 inputs. Historical pins, artifacts and third-party identifiers are unchanged. No dependency or release change.
+
 ## Unreleased — 0.1.0-alpha.29 AivoGT brand reconciliation
 
 - Rename current Rust workspace packages and CLI to AivoGT; update canonical repository links and active CI commands. Preserve serialized schema, evidence and rule identifiers, historical evidence, pinned verifier commits and their legacy binaries. No new dependencies, rule behavior or release authorization.
