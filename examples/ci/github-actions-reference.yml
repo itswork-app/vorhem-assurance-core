@@ -1,0 +1,75 @@
+# Inert reference: reviewed manual workflow for a consumer's own repository.
+# Copy only after reviewing the threat model; not a published Action.
+name: Assurance candidate static verification
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  static-assurance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout exact selected consumer revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          path: consumer
+          persist-credentials: false
+      - name: Checkout separately pinned verifier
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: itswork-app/vorhem-assurance-core
+          ref: 1a9056c142fabf2dedc7095a2557b2ee7cdf5973
+          path: assurance-core
+          persist-credentials: false
+      - name: Build approved verifier source with locked dependencies
+        working-directory: assurance-core
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 1a9056c142fabf2dedc7095a2557b2ee7cdf5973
+          rustup toolchain install 1.101.0 --profile minimal --component rustfmt --component clippy
+          test ! -e target && test ! -L target || exit 1
+          export CARGO_TARGET_DIR="$PWD/target"
+          cargo +1.101.0 fetch --locked
+          cargo +1.101.0 build --workspace --locked --offline
+      - name: Check expected target revision and gate actual CLI outcome
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+          REPOSITORY_LABEL: ${{ github.repository }}
+          VERIFIER_BIN: ${{ github.workspace }}/assurance-core/target/debug/vorhem-assurance
+        run: |
+          set -euo pipefail
+          VA="${VERIFIER_BIN:?missing verifier binary path}"
+          [[ "$VA" = /* && -f "$VA" && -x "$VA" ]]
+          TARGET="$GITHUB_WORKSPACE/consumer"
+          test "$(git -C "$TARGET" rev-parse --verify HEAD^{commit})" = "$EXPECTED_SHA"
+          OUT="$(mktemp -d "$RUNNER_TEMP/assurance.XXXXXX")"
+          chmod 700 "$OUT"
+          trap 'rm -rf -- "$OUT"' EXIT
+          SCAN_RC=0
+          "$VA" scan --repo "$TARGET" --commit "$EXPECTED_SHA" --repository "$REPOSITORY_LABEL" > "$OUT/report.json" || SCAN_RC=$?
+          printf 'scan exit=%s\n' "$SCAN_RC"
+          case "$SCAN_RC" in
+            0|1|3) test -s "$OUT/report.json" ;;
+            *) exit "$SCAN_RC" ;;
+          esac
+          "$VA" verify-report --report "$OUT/report.json"
+          python3 - "$OUT/report.json" "$EXPECTED_SHA" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as f:
+              report = json.load(f)
+          if report["subject"]["commit_sha"] != sys.argv[2]:
+              raise SystemExit("wrong subject revision")
+          PY
+          SOURCE_RC=0
+          "$VA" verify-source --repo "$TARGET" --report "$OUT/report.json" || SOURCE_RC=$?
+          printf 'source verification exit=%s\n' "$SOURCE_RC"
+          if [ "$SCAN_RC" -ne 0 ]; then exit "$SCAN_RC"; fi
+          exit "$SOURCE_RC"
+# No target scripts executed; no secrets, report upload, release or deployment.
+# Run only reviewed workflow source on a trusted Linux runner. workflow_dispatch
+# permits selection of a ref; review it before running. Do not use pull_request_target
+# to execute or trust a PR's version of this workflow.
