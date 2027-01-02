@@ -7,8 +7,22 @@ SCRIPT_DIR="$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 python3 -I "$SCRIPT_DIR/validate-target.py" >/dev/null
 TEMP="$(cd -P -- "${RUNNER_TEMP:?}" && pwd)"
 SCRATCH="$(mktemp -d "$TEMP/assurance.XXXXXXXX")"
-trap 'rm -rf -- "$SCRATCH"' EXIT
-mkdir -m 700 "$SCRATCH/home" "$SCRATCH/report" "$SCRATCH/tool"
+CARGO_CWD=
+cleanup() {
+    rm -rf -- "$SCRATCH"
+    if [[ -n "$CARGO_CWD" ]]; then rm -rf -- "$CARGO_CWD"; fi
+}
+trap cleanup EXIT
+mkdir -m 700 "$SCRATCH/home" "$SCRATCH/report" "$SCRATCH/tool" "$SCRATCH/cargo"
+# Cargo reads .cargo/config{,.toml} from its working directory and every
+# ancestor, even with an isolated CARGO_HOME. RUNNER_TEMP may have its own
+# ancestor config. Use a fresh independent directory at a fixed Linux root,
+# not a caller-supplied TMPDIR; fail closed if even that ancestry is polluted.
+CARGO_CWD="$(mktemp -d /tmp/assurance-cargo.XXXXXXXX)"
+validate_cargo_context() {
+    python3 -I "$SCRIPT_DIR/validate-cargo-context.py" "$CARGO_CWD" "$SCRATCH/cargo" "$GITHUB_WORKSPACE"
+}
+validate_cargo_context
 readonly PIN=a7b90e8cab4b1c007494d0f2b06a9925e949a31b
 readonly TOOLCHAIN=1.101.0
 readonly REMOTE=https://github.com/itswork-app/vorhem-assurance-core.git
@@ -34,7 +48,7 @@ fi
 [[ "$("${BUILD_ENV[@]}" git -C "$SCRATCH/tool" rev-parse HEAD)" == "$PIN" ]] || exit 4
 [[ "$("${BUILD_ENV[@]}" git -C "$SCRATCH/tool" rev-parse HEAD^{tree})" == a61e2b9dbdb55e5e3e5a7ac84bdae3689cafe4c3 ]] || exit 4
 [[ -z "$("${BUILD_ENV[@]}" git -C "$SCRATCH/tool" status --porcelain=v1 --untracked-files=all)" ]] || exit 4
-cd -P -- "$SCRATCH/tool"
+cd -P -- "$CARGO_CWD"
 if ! "${BUILD_ENV[@]}" rustup toolchain install "$TOOLCHAIN" --profile minimal --no-self-update >"$SCRATCH/build.log" 2>&1; then
     # One bounded retry for a transient public-network failure; never fall back to a different toolchain.
     sleep 2
@@ -49,11 +63,15 @@ BIN="$SCRATCH/rustup/toolchains/$TOOLCHAIN-x86_64-unknown-linux-gnu/bin"
 [[ -x "$BIN/cargo" && -x "$BIN/rustc" ]] || exit 4
 RUST_VERSION="$("${BUILD_ENV[@]}" "$BIN/rustc" --version)"
 [[ "$RUST_VERSION" == "rustc $TOOLCHAIN "* ]] || exit 4
-if ! "${BUILD_ENV[@]}" "PATH=$BIN:$PATH" "RUSTC=$BIN/rustc" "$BIN/cargo" fetch --locked >>"$SCRATCH/build.log" 2>&1; then
+# An absolute manifest selects only the pinned source; it does not change
+# Cargo's config-discovery cwd. Check both invocations and CARGO_HOME.
+validate_cargo_context
+if ! "${BUILD_ENV[@]}" "PATH=$BIN:$PATH" "RUSTC=$BIN/rustc" "$BIN/cargo" fetch --manifest-path "$SCRATCH/tool/Cargo.toml" --locked >>"$SCRATCH/build.log" 2>&1; then
     echo 'assurance: locked dependency fetch failed' >&2
     exit 2
 fi
-if ! "${BUILD_ENV[@]}" "PATH=$BIN:$PATH" "RUSTC=$BIN/rustc" "$BIN/cargo" build --workspace --locked --offline >>"$SCRATCH/build.log" 2>&1; then
+validate_cargo_context
+if ! "${BUILD_ENV[@]}" "PATH=$BIN:$PATH" "RUSTC=$BIN/rustc" "$BIN/cargo" build --manifest-path "$SCRATCH/tool/Cargo.toml" --workspace --locked --offline >>"$SCRATCH/build.log" 2>&1; then
     echo 'assurance: offline locked build failed' >&2
     exit 2
 fi

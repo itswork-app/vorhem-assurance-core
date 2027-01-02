@@ -51,12 +51,88 @@ def make_repo(repo):
     return clean
 
 
+def cargo_context_checks(base, workspace):
+    """Exercise the same config-context preflight without executing config."""
+    cwd = base / "cargo-context"
+    home = base / "cargo-home"
+    cwd.mkdir(mode=0o700)
+    home.mkdir(mode=0o700)
+    args = ["python3", "-I", SCRIPTS / "validate-cargo-context.py"]
+
+    def check(code, work=cwd, cargo_home=home):
+        result = invoke(args + [work, cargo_home, workspace], code)
+        if code:
+            assert "unsafe Cargo configuration context" in result.stderr
+            assert str(base) not in result.stderr
+
+    check(0)
+    config_dir = base / ".cargo"
+    config_dir.mkdir()
+    check(0)  # an ordinary ancestor .cargo without either config is harmless
+    denials = 0
+    for name in ("config", "config.toml"):
+        config = config_dir / name
+        config.write_text('[build]\ntarget = "x86_64-unknown-linux-gnu"\n')
+        check(2)
+        denials += 1
+        config.unlink()
+    # A dangling symlink is also a config entry, not "missing".
+    (config_dir / "config").symlink_to(base / "does-not-exist")
+    check(2)
+    denials += 1
+    (config_dir / "config").unlink()
+    (config_dir / "config.toml").mkdir()
+    check(2)
+    denials += 1
+    (config_dir / "config.toml").rmdir()
+    config_dir.rmdir()
+    config_dir.symlink_to(home, target_is_directory=True)
+    check(2)
+    denials += 1
+    config_dir.unlink()
+    for name in ("config", "config.toml"):
+        (home / name).write_text("not TOML; must not be read")
+        check(2)
+        denials += 1
+        (home / name).unlink()
+    cwd.chmod(0o755)
+    check(2)
+    denials += 1
+    cwd.chmod(0o700)
+    (cwd / "unexpected").touch()
+    check(2)
+    denials += 1
+    (cwd / "unexpected").unlink()
+    link = base / "cwd-link"
+    link.symlink_to(cwd, target_is_directory=True)
+    check(2, work=link)
+    denials += 1
+    inside = workspace / "bad-cargo-context"
+    inside.mkdir(mode=0o700)
+    check(2, work=inside)
+    denials += 1
+    check(2, cargo_home=inside)
+    denials += 1
+    check(0)
+    print(f"PASS Cargo context guard ({denials} denials, clean context accepted)")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--verifier", type=Path)
     parser.add_argument("--prepare-fixture", type=Path, help="create a new synthetic detached checkout and emit sha=<commit>")
-    parser.add_argument("--full-action", action="store_true", help="also fetch/build the exact pin and run the actual composite entrypoint")
+    parser.add_argument("--full-action", action="store_true", help="also fetch/build the exact pin with polluted runner ancestry and run the actual composite entrypoint")
+    parser.add_argument("--cargo-context-only", action="store_true", help="test the config-context preflight without fetching dependencies")
     args = parser.parse_args()
+    if args.cargo_context_only:
+        if args.prepare_fixture or args.verifier or args.full_action:
+            parser.error("--cargo-context-only must be used alone")
+        with tempfile.TemporaryDirectory(prefix="assurance-cargo-guard-") as tmp:
+            base = Path(tmp).resolve()
+            workspace = base / "workspace"
+            workspace.mkdir()
+            cargo_context_checks(base, workspace)
+        return
     if args.prepare_fixture:
         if args.verifier or args.full_action:
             parser.error("--prepare-fixture must be used alone")
@@ -77,6 +153,7 @@ def main():
         workspace.mkdir()
         runner = base / "runner"
         runner.mkdir()
+        cargo_context_checks(base, workspace)
         repo = workspace / "consumer"
         clean = make_repo(repo)
         env = dict(os.environ, GITHUB_WORKSPACE=str(workspace), RUNNER_TEMP=str(runner),
@@ -148,6 +225,7 @@ def main():
         # The public entrypoint rejects malformed input before network access
         # and cleans fresh scratch after an intentionally failed tool fetch.
         before = set(runner.iterdir())
+        contexts_before = set(Path("/tmp").glob("assurance-cargo.*"))
         invoke(["bash", SCRIPTS / "run.sh"], 2,
                env=dict(env, ASSURANCE_TARGET_SHA=clean[:7]), cwd=runner)
         assert set(runner.iterdir()) == before
@@ -160,6 +238,7 @@ def main():
         assert "pinned verifier fetch failed" in failed.stderr
         assert "PRIVATE_FIXTURE_LOG" not in failed.stdout + failed.stderr
         assert set(runner.iterdir()) == before
+        assert set(Path("/tmp").glob("assurance-cargo.*")) == contexts_before
         print("PASS public entrypoint preflight/fetch-failure cleanup and log isolation")
         # Use actual report/source verification to test incomplete, tampered and stale report,
         # exercising the exact gate with a synthetic fault-injection shim. The public action has
@@ -187,10 +266,17 @@ def main():
         print("PASS limited, tampered, stale report, unsafe config; no false PASS")
         if args.full_action:
             before = set(runner.iterdir())
+            contexts_before = set(Path("/tmp").glob("assurance-cargo.*"))
+            # The original Action inherits this benign ancestor build.target
+            # and exits 4 because Cargo changes the binary output directory.
+            # The corrected Action must ignore runner ancestry entirely.
+            write(base, ".cargo/config.toml", '[build]\ntarget = "x86_64-unknown-linux-gnu"\n')
             res = invoke(["bash", SCRIPTS / "run.sh"], 0, env=env, cwd=runner)
             assert "scan exit=0" in res.stdout
             assert set(runner.iterdir()) == before, "action scratch leaked"
-            print("PASS full source-pinned fetch/build/scan/verify/cleanup; hosted Actions NOT RUN")
+            assert set(Path("/tmp").glob("assurance-cargo.*")) == contexts_before, "Cargo cwd leaked"
+            assert git(repo, "status", "--porcelain") == ""
+            print("PASS full source-pinned fetch/build/scan/verify/cleanup with polluted runner ancestry; hosted Actions NOT RUN")
         else:
             print("Full source fetch/build entrypoint NOT RUN; hosted Actions NOT RUN")
 
