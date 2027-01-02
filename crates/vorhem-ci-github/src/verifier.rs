@@ -959,9 +959,13 @@ fn select_target_run<'a>(
                 .expected_workflow_id
                 .is_none_or(|wf| r.workflow_id == wf)
         {
-            // Validate the candidate rather than dropping malformed workflow
-            // qualifiers before deciding whether discovery is ambiguous.
-            normalized_workflow_path_and_ref(&r.path, &request.commit_sha)?;
+            // Unpinned discovery validates every matching candidate so
+            // malformed qualifiers cannot hide ambiguity. A run-ID pin
+            // disambiguates the selection: validate only that run's qualifier,
+            // but retain all matching siblings in the evidence count.
+            if request.expected_run_id.is_none_or(|id| r.id == id) {
+                normalized_workflow_path_and_ref(&r.path, &request.commit_sha)?;
+            }
             matching.push(r);
         }
     }

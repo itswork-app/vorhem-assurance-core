@@ -2088,3 +2088,152 @@ fn p3c2b_rejects_non_json_media_type_with_json_prefix() {
         Err(CiError::ApiProtocolViolation)
     );
 }
+
+// P3-C.2C: pinning a run isolates workflow-qualifier validation to that run,
+// while retaining complete collection validation and the actual sibling count.
+fn p3c2c_bundle_with_sibling(ref_part: &str, sibling_first: bool) -> Value {
+    let mut bundle = happy_bundle_json();
+    let mut sibling = bundle["run_response"].clone();
+    sibling["id"] = json!(RUN_ID + 1);
+    sibling["path"] = json!(format!("{WORKFLOW_PATH}@{ref_part}"));
+    sibling["url"] = json!(format!(
+        "{GITHUB_API_ORIGIN}/repos/{REPO_NAME}/actions/runs/{}",
+        RUN_ID + 1
+    ));
+    sibling["html_url"] = json!(format!(
+        "https://github.com/{REPO_NAME}/actions/runs/{}",
+        RUN_ID + 1
+    ));
+    let runs = bundle["runs_pages"][0]["workflow_runs"]
+        .as_array_mut()
+        .unwrap();
+    if sibling_first {
+        runs.insert(0, sibling);
+    } else {
+        runs.push(sibling);
+    }
+    bundle["runs_pages"][0]["total_count"] = json!(2);
+    bundle
+}
+
+#[test]
+fn p3c2c_pinned_run_ignores_only_nonselected_workflow_qualifier() {
+    let request = base_request();
+    let limits = CiEvidenceLimits::default();
+    for ref_part in [
+        "release@2027",
+        "",
+        "../main",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "release/v1.2.3+build.1",
+    ] {
+        for sibling_first in [false, true] {
+            let bundle = p3c2c_bundle_with_sibling(ref_part, sibling_first);
+            let live = observe_github_ci(&transport_for_bundle(&bundle), &request, &limits);
+            let imported = import_github_ci_bundle(&bundle.to_string(), &request, &limits);
+            assert!(
+                live.is_ok() && imported.is_ok(),
+                "pinned ref {ref_part:?}: live={:?}, import={:?}",
+                live.as_ref().err(),
+                imported.as_ref().err(),
+            );
+            let live = live.unwrap();
+            let imported = imported.unwrap();
+            assert_eq!(live.status, CiEvidenceStatus::ObservedCiPass);
+            assert_eq!(imported.status, CiEvidenceStatus::Unverified);
+            assert_eq!(live.run_id, RUN_ID);
+            assert_eq!(imported.run_id, RUN_ID);
+            assert_eq!(live.sibling_runs_for_sha_and_workflow, 2);
+            assert_eq!(imported.sibling_runs_for_sha_and_workflow, 2);
+        }
+    }
+}
+
+#[test]
+fn p3c2c_unpinned_and_selected_invalid_qualifiers_still_fail_closed() {
+    let mut unpinned = base_request();
+    unpinned.expected_run_id = None;
+    for (ref_part, expected) in [
+        ("release@2027", CiError::WorkflowMismatch),
+        ("", CiError::WorkflowMismatch),
+        ("../main", CiError::WorkflowMismatch),
+        (
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            CiError::CommitMismatch,
+        ),
+        ("release/v1.2.3+build.1", CiError::AmbiguousRuns),
+    ] {
+        let bundle = p3c2c_bundle_with_sibling(ref_part, false);
+        assert_both_bundle_paths(&bundle, &unpinned, Some(expected));
+    }
+
+    for (ref_part, expected) in [
+        ("release@2027", CiError::WorkflowMismatch),
+        ("", CiError::WorkflowMismatch),
+        ("../main", CiError::WorkflowMismatch),
+        (
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            CiError::CommitMismatch,
+        ),
+    ] {
+        // Test every selected-run response separately; no other run may
+        // rescue a selected run whose own ref is invalid.
+        for endpoint in [
+            "listing",
+            "run_response",
+            "attempt_response",
+            "post_jobs_run_response",
+        ] {
+            let mut bundle = p3c2c_bundle_with_sibling("main", false);
+            bundle["post_jobs_run_response"] = bundle["run_response"].clone();
+            let path = json!(format!("{WORKFLOW_PATH}@{ref_part}"));
+            if endpoint == "listing" {
+                bundle["runs_pages"][0]["workflow_runs"][0]["path"] = path;
+            } else {
+                bundle[endpoint]["path"] = path;
+            }
+            assert_both_bundle_paths(&bundle, &base_request(), Some(expected));
+        }
+    }
+}
+
+#[test]
+fn p3c2c_pinning_preserves_collection_and_identity_guards() {
+    let mut missing = base_request();
+    missing.expected_run_id = Some(RUN_ID + 2);
+    let bundle = p3c2c_bundle_with_sibling("main", false);
+    assert_both_bundle_paths(&bundle, &missing, Some(CiError::RunIdMismatch));
+
+    let mut duplicate = bundle.clone();
+    duplicate["runs_pages"][0]["workflow_runs"][1]["id"] = json!(RUN_ID);
+    assert_both_bundle_paths(
+        &duplicate,
+        &base_request(),
+        Some(CiError::DuplicateEvidence),
+    );
+
+    let mut wrong_sha = bundle.clone();
+    wrong_sha["runs_pages"][0]["workflow_runs"][1]["head_sha"] =
+        json!("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+    assert_both_bundle_paths(&wrong_sha, &base_request(), Some(CiError::CommitMismatch));
+
+    let mut wrong_repo = bundle.clone();
+    wrong_repo["runs_pages"][0]["workflow_runs"][1]["repository"]["id"] = json!(REPO_ID + 1);
+    assert_both_bundle_paths(
+        &wrong_repo,
+        &base_request(),
+        Some(CiError::RepositoryMismatch),
+    );
+
+    let mut incomplete = bundle.clone();
+    incomplete["runs_pages"][0]["total_count"] = json!(3);
+    assert_both_bundle_paths(&incomplete, &base_request(), Some(CiError::PaginationError));
+
+    let mut wrong_workflow = bundle;
+    wrong_workflow["runs_pages"][0]["workflow_runs"][0]["workflow_id"] = json!(WORKFLOW_ID + 1);
+    assert_both_bundle_paths(
+        &wrong_workflow,
+        &base_request(),
+        Some(CiError::RunIdMismatch),
+    );
+}
