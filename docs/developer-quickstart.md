@@ -9,13 +9,15 @@ Use a clean, trusted Linux environment, installed Git, Rustup, and a normal inde
 ```bash
 set -euo pipefail
 git clone https://github.com/itswork-app/vorhem-assurance-core.git assurance-core
-cd assurance-core
+cd -P assurance-core
 git checkout --detach 1a9056c142fabf2dedc7095a2557b2ee7cdf5973
 test "$(git rev-parse HEAD)" = 1a9056c142fabf2dedc7095a2557b2ee7cdf5973
 rustup toolchain install 1.101.0 --profile minimal --component rustfmt --component clippy
-cargo fetch --locked
-cargo build --workspace --locked --offline
-VA="$PWD/target/debug/vorhem-assurance"
+test ! -e target && test ! -L target || exit 1
+export CARGO_TARGET_DIR="$PWD/target"
+cargo +1.101.0 fetch --locked
+cargo +1.101.0 build --workspace --locked --offline
+VA="$CARGO_TARGET_DIR/debug/vorhem-assurance"
 "$VA" version
 ```
 
@@ -111,6 +113,19 @@ Future interfaces (not released): the existing Rust crate is an internal library
 
 ## 6. Reproduce the reference smoke test
 
-From the built verifier workspace, run `python3 examples/ci/smoke-test.py` (Python 3 standard library only). It uses disposable synthetic local repositories, exercises the reference's actual gating shell, and tests clean, adverse, stale, tampered, missing-commit and dirty-worktree cases, plus fail-closed preparation. It never starts GitHub Actions or executes consumer code. See [P3-B evidence](engineering/p3b-quickstart-evidence.md) for the local test boundary.
+Stay in the Bash shell from section 1. Obtain the full SHA of a maintainer-approved commit containing this quickstart, the smoke harness, and its workflow reference. Use that SHA as the fixture pin. The verifier and the reference fixtures are separate checkouts, so the fixtures never need a build.
+
+```bash
+read -r -p 'Approved reference fixtures commit SHA: ' FIXTURE_SHA
+[[ "$FIXTURE_SHA" =~ ^[0-9a-f]{40}$ ]]
+git clone --no-checkout https://github.com/itswork-app/vorhem-assurance-core.git ../assurance-reference
+git -C ../assurance-reference checkout --detach "$FIXTURE_SHA"
+test "$(git -C ../assurance-reference rev-parse HEAD)" = "$FIXTURE_SHA"
+python3 ../assurance-reference/examples/ci/smoke-test.py --fixture-sha "$FIXTURE_SHA" --verifier "$VA"
+```
+
+The Python 3 harness checks both checkout revisions and worktrees and passes the same absolute verifier path to every CLI case and to the reference workflow's actual gating shell. Use the binary produced by the fresh build in section 1. The harness checks the path, source checkout and version output. Record the binary SHA-256 separately for evidence.
+
+The harness uses disposable synthetic local repositories and covers clean, adverse, stale, tampered, missing-commit and dirty-worktree cases, plus fail-closed preparation. It runs locally with the Python standard library. See [P3-B evidence](engineering/p3b-quickstart-evidence.md) for the test boundary.
 
 See [release stages and gates](release-policy.md).
